@@ -15,9 +15,9 @@ Fill these in before sending (leave a line blank to let the agent measure it fro
 The video is the spec. Nothing in this document describes its content; you derive all of it from the frames
 (section 1) and get the breakdown approved before building.
 
-During the reference breakdown, use the skill’s [example guide](../skills/shader-art-coding/references/example-selection.md). For each distinct visible mechanism, record the closest source, what can be adapted to this single pass, and the frame or motion that will test it. Look beyond the main subject to its environment, materials, illumination, camera and transitions. Reuse these observations in the milestone comparisons.
+During the reference breakdown, look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Search its README for each distinct visible effect and open the shader linked from the closest preview. Record the source link, which part fits the single-pass `mainImage` and which frame or motion will test the adaptation. Use the skill’s [example guide](../skills/shader-art-coding/references/example-selection.md) for bundled alternatives and visual checks. Include the environment, materials, illumination, camera and transitions where they matter to the shot.
 
-Use targeted search first. From the skill directory, run `python3 scripts/glsl_tools.py search <terms>` to find a helper, then `python3 scripts/glsl_tools.py examples <exactName>` for direct uses and available debug views. Open the matching source at the reported line. For host-side wiring, run `rg -n -w <symbol>` inside the relevant world’s source directory and follow its definition and consumers. For a visual brief without a known symbol, start with the example guide.
+For helpers bundled with the skill, use targeted search. From the skill directory, run `python3 scripts/glsl_tools.py search <terms>` to find a helper, then `python3 scripts/glsl_tools.py examples <exactName>` for direct uses and available debug views. Open the matching source at the reported line. For host-side wiring, run `rg -n -w <symbol>` inside the relevant world’s source directory and follow its definition and consumers.
 
 ## 0. Quality bar (read first; overrides anything below that conflicts)
 

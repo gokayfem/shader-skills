@@ -28,7 +28,7 @@ can produce it, build it in inspectable stages, and verify each stage with a deb
 ## Workflow
 
 1. **Target.** State the image: subject, camera and framing, dominant forms, materials, light, motion.
-2. **Route.** Consult [the example guide](references/example-selection.md) for working sources and visual checks. Pick the rendering model and starting template from `references/subject-routing.md`:
+2. **Route.** Look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Search the README by subject or effect and open the shader linked from the closest preview. Check its entry point, uniforms and dependencies against the target host. If the catalog is unavailable or lacks a match, use [the bundled examples](references/example-selection.md). For help choosing a rendering model, consult `references/subject-routing.md`:
    2D distance fields (posters, icons, patterns), SDF raymarching (objects, characters), heightfield marching
    (landscapes), volume integration (clouds, smoke, fire). For optical mechanisms, orbital light paths,
    vector-field prints or evolving patterns, use `references/research-studies.md` to select the representation

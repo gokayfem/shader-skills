@@ -1,6 +1,8 @@
 # Choosing examples and checking the result
 
-Start with the row closest to the requested effect. Open the example source to inspect its inputs, coordinate system and pass structure. For a mixed scene, use one example for the main representation and borrow individual techniques from the others. Each row names source symbols and suggests a visible test to adapt to the brief.
+Start with [GLSL Studies](https://github.com/gokayfem/glsl-studies), the primary library for ready-to-use examples. Search the README by subject or effect and follow the preview to its source. For example, [Rain rings on a pond](https://github.com/gokayfem/glsl-studies/blob/main/liquids/lib/14_rain_rings_on_a_pond.glsl) is a standalone WebGL2 fragment shader. For Shadertoy, move its `main` body into `mainImage`, use `fragCoord` for pixel coordinates and map `uResolution` and `uTime` to `iResolution.xy` and `iTime`. For a function module, check the collection’s assembly instructions for required common files. Link the study you adapt and retain its applicable credit and notices.
+
+Use the bundled examples below when the catalog is unavailable, when it lacks the effect, or when you need a local template or diagnostic. For a mixed scene, use one example for the main representation and borrow individual techniques from the others.
 
 
 ## Contents

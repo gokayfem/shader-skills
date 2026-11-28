@@ -2,4 +2,4 @@ interface:
   display_name: "Shader Art Coding"
   short_description: "Procedural GLSL/Shadertoy shaders with a verified building-block library"
   brand_color: "#E8673C"
-  default_prompt: "Use $shader-art-coding to build my shader from relevant repository examples and verify its appearance and implementation."
+  default_prompt: "Use $shader-art-coding to build and verify my shader, looking first in https://github.com/gokayfem/glsl-studies for a ready-to-use example."
