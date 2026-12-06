@@ -27,6 +27,63 @@ vec3 raymarch(vec3 ro, vec3 rd, float tmin, float tmax, float stepScale) {
     return vec3(-1.0, -1.0, float(RAYMARCH_MAX_STEPS));
 }
 
+/// Conservative step size for a sampled 3D SDF with voxel spacing voxelSize.
+/// Uses stepScale * d outside the narrow band and caps steps near zero to avoid skipping thin walls
+/// or grazing silhouettes under trilinear interpolation error.
+/// @use sampled SDF raymarching, thin-shell sphere tracing, error-budgeted distance volumes
+float sdfConservativeStep(float d, float stepScale, float voxelSize, float hitEps) {
+    float s = clamp(stepScale, 0.1, 1.0);
+    float ad = max(d, 0.0);
+    if (ad <= hitEps) return 0.0;
+    float baseStep = ad * s;
+    if (voxelSize > 0.0 && ad < 1.5 * voxelSize) {
+        float bandStep = min(baseStep, 0.35 * voxelSize);
+        return max(bandStep, min(0.15 * voxelSize, max(0.5 * ad, hitEps)));
+    }
+    return max(baseStep, hitEps);
+}
+
+/// Conservative sphere trace with zero-crossing detection and bisection refinement for sampled distance fields.
+/// Returns vec3(t, materialId, stepCount) with t = -1 on a miss.
+/// Whenever a step crosses from positive to negative distance, refines the bracket [tPrev, t] with refineSteps
+/// bisection iterations so hit depth and normals stay accurate on thin shells and grazing rays.
+/// @use baked 3D SDF raymarching, thin-walled shells, trilinear volume fields
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/RayMarchSDFMaterial.js
+vec3 raymarchRefined(vec3 ro, vec3 rd, float tmin, float tmax, float stepScale, float voxelSize, int refineSteps) {
+    float t = tmin;
+    float tPrev = tmin;
+    float dPrev = 1e9;
+    for (int i = ZERO; i < RAYMARCH_MAX_STEPS; i++) {
+        vec2 h = map(ro + rd * t);
+        float hitEps = max(0.0002 * t, 1e-5);
+        if (h.x <= 0.0 && dPrev > 0.0 && i > 0) {
+            float tLo = tPrev;
+            float tHi = t;
+            float matId = h.y;
+            int nRef = clamp(refineSteps, 0, 12);
+            for (int j = ZERO; j < nRef; j++) {
+                float tMid = 0.5 * (tLo + tHi);
+                vec2 hm = map(ro + rd * tMid);
+                if (hm.x > 0.0) {
+                    tLo = tMid;
+                } else {
+                    tHi = tMid;
+                    matId = hm.y;
+                }
+            }
+            return vec3(0.5 * (tLo + tHi), matId, float(i + nRef));
+        }
+        if (abs(h.x) <= hitEps || h.x <= 0.0) {
+            return vec3(t, h.y, float(i));
+        }
+        tPrev = t;
+        dPrev = h.x;
+        t += sdfConservativeStep(h.x, stepScale, voxelSize, hitEps);
+        if (t > tmax) break;
+    }
+    return vec3(-1.0, -1.0, float(RAYMARCH_MAX_STEPS));
+}
+
 /// Surface normal from 4 tetrahedral samples (cheaper than 6 central differences, and still centered).
 /// eps should scale with distance, e.g. 0.0005 * t: that filters distant detail and avoids sparkling.
 /// @use shading any SDF hit

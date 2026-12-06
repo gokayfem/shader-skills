@@ -31,8 +31,11 @@ def main() -> int:
     width, height = (int(v) for v in size.split("x"))
     build_harness.build(save_gallery=save)
 
-    port = 8799
-    server = serve.serve(port)
+    try:
+        server = serve.serve(8799)
+    except OSError:
+        server = serve.serve(0)
+    port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     from playwright.sync_api import sync_playwright

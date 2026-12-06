@@ -268,3 +268,43 @@ float sdEgg(vec2 p, float ra, float rb) {
     if (ra * p.y > c * (p.x + ra)) return length(p - vec2(0.0, c)) - rb;
     return length(p + vec2(ra, 0.0)) - 2.0 * ra;
 }
+
+/// One 2D Jump Flooding Algorithm (JFA) propagation step over a 3x3 neighborhood at offset jumpDist pixels.
+/// seedTex encodes (seedPixelX, seedPixelY, validFlag > 0.5, sign) using nearest-neighbor float storage.
+/// Preserves the pixel's own sign in .w while propagating the closest valid seed coordinate in .xy.
+/// @use 2D Jump Flooding Algorithm distance fields, Voronoi diagrams, 2D slice SDF experiments
+/// @see https://github.com/XorDev/GM_JFA/blob/ee31ea97258a7419eb0bb40bfc64af7f073cf22f/GM_JFA/shaders/shd_jfa/shd_jfa.fsh
+vec4 jfaStep2D(sampler2D seedTex, ivec2 pixel, ivec2 texSize, int jumpDist) {
+    vec2 p = vec2(pixel) + 0.5;
+    vec4 selfSample = texelFetch(seedTex, clamp(pixel, ivec2(0), texSize - 1), 0);
+    vec2 bestSeed = selfSample.xy;
+    float bestValid = selfSample.z;
+    float bestDist2 = (bestValid > 0.5) ? dot2(p - bestSeed) : 1e20;
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            ivec2 q = pixel + ivec2(dx, dy) * jumpDist;
+            if (q.x < 0 || q.y < 0 || q.x >= texSize.x || q.y >= texSize.y) continue;
+            vec4 cand = texelFetch(seedTex, q, 0);
+            if (cand.z > 0.5) {
+                float d2 = dot2(p - cand.xy);
+                if (d2 < bestDist2) {
+                    bestDist2 = d2;
+                    bestSeed = cand.xy;
+                    bestValid = 1.0;
+                }
+            }
+        }
+    }
+    return vec4(bestSeed, bestValid, selfSample.w);
+}
+
+/// Signed world-space distance from a converged 2D JFA texel (xy = nearest seed pixel center, z > 0.5 valid,
+/// w = sign where < 0 is inside). Returns 1e6 when no valid seed has reached this pixel.
+/// @use evaluating 2D JFA distance slices, benchmarking JFA error against exact 2D SDFs
+/// @see https://github.com/XorDev/GM_JFA/blob/ee31ea97258a7419eb0bb40bfc64af7f073cf22f/GM_JFA/shaders/shd_jfa/shd_jfa.fsh
+float jfaDistance2D(vec2 pixelCenter, vec4 jfaSample, float pixelWorldSize) {
+    if (jfaSample.z <= 0.5) return 1e6;
+    float s = (jfaSample.w < 0.0) ? -1.0 : 1.0;
+    return s * length(pixelCenter - jfaSample.xy) * max(pixelWorldSize, 0.0);
+}
