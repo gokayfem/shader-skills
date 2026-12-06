@@ -4,9 +4,11 @@ const gl = canvas.getContext('webgl2', {antialias:false, preserveDrawingBuffer:t
 const title = name => name.split('-').map(word=>word[0].toUpperCase()+word.slice(1)).join(' ');
 const menu = element('scene'), modes = element('mode');
 for (const name of Object.keys(DATA.scenes).sort()) menu.add(new Option(title(name),name));
-menu.value = Object.hasOwn(DATA.scenes,location.hash.slice(1)) ? location.hash.slice(1) : 'lensed-disk';
+const urlParams = new URLSearchParams(location.search);
+const initialScene = urlParams.get('scene') || location.hash.slice(1);
+menu.value = Object.hasOwn(DATA.scenes,initialScene) ? initialScene : 'lensed-disk';
 let image, buffer, targets=[], frame=0, time=0, playing=true, previous=0, nextFrame=0;
-let mouse=[0,0,0,0], scene, vs;
+let mouse=[0,0,0,0], scene, vs, terrainRenderer=null, terrainDrag=null;
 const adaptiveWidths=[320,480,640,800,960,1280];
 let cadence=[], fastWindows=0, recoveryWindows=2;
 function resetCadence() {
@@ -64,7 +66,8 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
-    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
+    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
+    'terrain-lod':[['SUN_ELEVATION','Sun elevation',0.04,1.25,0.28,0.02],['SUN_AZIMUTH','Sun azimuth',-3.14,3.14,0.85,0.04],['SNOW_LINE','Snow line',-2.0,8.0,4.2,0.1],['EXPOSURE','Exposure',0.4,2.4,1.15,0.05]]
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
@@ -77,7 +80,8 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
-    'reaction-diffusion':{3:'Concentrations U and V'}
+    'reaction-diffusion':{3:'Concentrations U and V'},
+    'terrain-lod':{1:'Neutral grayscale',2:'Surface normals',3:'Seam / LOD wireframe',4:'Patch LOD heatmap'}
 };
 let parameters={};
 const useTransfer=()=>scene?.kind==='transfer' && element('reuse').checked;
@@ -142,6 +146,13 @@ function draw(shader,destination,texture,index) {
     gl.drawArrays(gl.TRIANGLES,0,3);
 }
 function show() {
+    if (scene?.kind==='mesh-terrain' && terrainRenderer) {
+        terrainRenderer.render(time,parameters);
+        const st=window.__terrainDebug.getState();
+        element('tStats').value=st.patchCount+' patches · '+st.triangleCount.toLocaleString()+' tris · LOD '+st.minLod+'–'+st.maxLod;
+        element('clock').value=time.toFixed(1)+' s';
+        return;
+    }
     draw(image,null,targets.length?targets[0].tex:null,frame);
     element('clock').value=scene.kind==='simulation' ? 'Step '+frame : time.toFixed(1)+' s';
 }
@@ -162,11 +173,25 @@ function reset() {
     if(scene.kind==='simulation') {
         advanceSimulation(1);
     }
+    if(scene.kind==='mesh-terrain' && terrainRenderer) {
+        terrainRenderer.setState({yawOffset:0,pitchOffset:0,distScale:1.0,customCamera:null});
+    }
     show();
+}
+function syncTerrainUI() {
+    if (!terrainRenderer) return;
+    const s = terrainRenderer.state;
+    time = s.time;
+    element('tMode').value = s.mode === 0 ? 'flat' : 'sphere';
+    element('tPreset').value = s.preset;
+    element('tLight').value = String(s.lightMode);
+    element('tFreeze').checked = s.freezeLOD;
+    modes.value = String(s.debugMode);
 }
 function load() {
     cancelAnimationFrame(nextFrame);
-    if (image) gl.deleteProgram(image.p);
+    if (terrainRenderer) { terrainRenderer.dispose(); terrainRenderer=null; }
+    if (image && scene?.kind!=='mesh-terrain') gl.deleteProgram(image.p);
     if (buffer) gl.deleteProgram(buffer.p);
     for(const t of targets){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb);}
     image=null; buffer=null; targets=[];
@@ -176,13 +201,32 @@ function load() {
     element('modeLabel').hidden=scene.modes.length<2;
     element('step').hidden=playing;
     element('error').textContent='';
+    element('terrainBar').hidden=scene.kind!=='mesh-terrain';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
-        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':'';
+        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':
+        scene.kind==='mesh-terrain'?'Drag to orbit, scroll to zoom. Toggle Freeze LOD to inspect static 2:1 transitions across seams, cube edges and corners.':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
         element('reuse').checked=false;element('reuse').disabled=true;
     }
-    controls(); image=link(displaySource());
+    controls();
+    if(scene.kind==='mesh-terrain') {
+        terrainRenderer=TerrainLOD.createTerrainRenderer(gl,{skyVert:scene.skyVert,skyFrag:scene.skyFrag,terrainVert:scene.vert,terrainFrag:scene.image});
+        image={p:terrainRenderer.program};
+        window.__terrainDebug=terrainRenderer.getDebugAPI();
+        window.__terrainRenderHook=()=>{syncTerrainUI();show();};
+        const initOpts={};
+        if(urlParams.has('mode')) initOpts.mode=urlParams.get('mode');
+        if(urlParams.has('preset')) initOpts.preset=urlParams.get('preset');
+        if(urlParams.has('freezeLOD')) initOpts.freezeLOD=urlParams.get('freezeLOD')==='1'||urlParams.get('freezeLOD')==='true';
+        if(urlParams.has('light')) initOpts.lightMode=urlParams.get('light');
+        if(urlParams.has('debug')) initOpts.debugMode=Number(urlParams.get('debug'));
+        terrainRenderer.setState(initOpts);
+        syncTerrainUI();
+        mouse=[0,0,0,0]; reset(); nextFrame=requestAnimationFrame(tick);
+        return;
+    }
+    image=link(displaySource());
     if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
         if(!gl.getExtension('EXT_color_buffer_float')) throw Error('This study requires floating-point render targets.');
         buffer=link(scene.buffer,scene.kind==='transfer');
@@ -211,8 +255,13 @@ function tick(now) {
 function attempt(fn){try{fn();}catch(err){element('error').textContent=String(err);}}
 menu.onchange=()=>attempt(()=>{location.hash=menu.value;load();});
 modes.onchange=()=>attempt(()=>{
+    if(scene.kind==='mesh-terrain'){terrainRenderer.setState({debugMode:Number(modes.value)});show();return;}
     const replacement=link(displaySource());gl.deleteProgram(image.p);image=replacement;show();
 });
+element('tMode').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({mode:element('tMode').value,customCamera:null});show();}});
+element('tPreset').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({preset:element('tPreset').value,yawOffset:0,pitchOffset:0,distScale:1,customCamera:null});show();}});
+element('tLight').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({lightMode:Number(element('tLight').value)});show();}});
+element('tFreeze').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({freezeLOD:element('tFreeze').checked});show();}});
 element('play').onclick=()=>{
     playing=!playing;element('step').hidden=playing;
     element('play').textContent=playing?'Pause':'Play';
@@ -247,9 +296,10 @@ function point(event) {
     const box=canvas.getBoundingClientRect();
     return [(event.clientX-box.left)/box.width,1-(event.clientY-box.top)/box.height];
 }
-canvas.onpointerdown=e=>{const p=point(e);mouse=[...p,Math.max(p[0],1e-5),p[1]];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{const p=point(e);mouse[0]=p[0];mouse[1]=p[1];};
-canvas.onpointerup=canvas.onpointercancel=()=>{mouse[2]=-Math.abs(mouse[2]);mouse[3]=-Math.abs(mouse[3]);};
+canvas.onpointerdown=e=>{const p=point(e);mouse=[...p,Math.max(p[0],1e-5),p[1]];if(scene?.kind==='mesh-terrain'&&terrainRenderer){terrainDrag={x:p[0],y:p[1],yaw:terrainRenderer.state.yawOffset,pitch:terrainRenderer.state.pitchOffset};}canvas.setPointerCapture(e.pointerId);};
+canvas.onpointermove=e=>{const p=point(e);mouse[0]=p[0];mouse[1]=p[1];if(terrainDrag&&terrainRenderer){terrainRenderer.setState({yawOffset:terrainDrag.yaw+(p[0]-terrainDrag.x)*3.0,pitchOffset:Math.max(-1.0,Math.min(1.0,terrainDrag.pitch-(p[1]-terrainDrag.y)*2.0)),customCamera:null});show();}};
+canvas.onpointerup=canvas.onpointercancel=()=>{terrainDrag=null;mouse[2]=-Math.abs(mouse[2]);mouse[3]=-Math.abs(mouse[3]);};
+canvas.addEventListener('wheel',e=>{if(scene?.kind==='mesh-terrain'&&terrainRenderer){e.preventDefault();terrainRenderer.setState({distScale:Math.max(0.15,Math.min(2.5,terrainRenderer.state.distScale*(1+Math.sign(e.deltaY)*0.1))),customCamera:null});show();}},{passive:false});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(nextFrame);element('error').textContent='WebGL context lost. Waiting for restore.';});
 canvas.addEventListener('webglcontextrestored',()=>location.reload());
 attempt(()=>{

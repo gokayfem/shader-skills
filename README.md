@@ -26,7 +26,7 @@ Choose `shader-art-coding` and your coding agent in the installer. Then ask:
 
 [![Four live shader studies in motion](gallery/studies-motion.webp)](gallery/studies.html)
 
-Open [the self-contained shader viewer](gallery/studies.html) from a local checkout, or download the HTML using GitHub’s **Download raw file** button. It runs offline in a WebGL2 browser. Explore 24 single-pass shaders and three multipass examples. Pause motion, inspect diagnostic views, or switch between fixed resolution and adaptive 30 or 60 fps targets.
+Open [the self-contained shader viewer](gallery/studies.html) from a local checkout, or download the HTML using GitHub’s **Download raw file** button. It runs offline in a WebGL2 browser. Explore 24 single-pass shaders, three multipass examples, and the opt-in [2:1 balanced mesh terrain (`terrain-lod`)](gallery/studies.html?scene=terrain-lod) study (flat and cube-sphere orbit-to-ground). Pause motion, inspect diagnostic views, or switch between fixed resolution and adaptive 30 or 60 fps targets.
 
 | [![Morpho wing study](gallery/morpho.png)](gallery/morpho.glsl) | [![Comb jelly under side light](gallery/comb-jelly.png)](gallery/comb-jelly.glsl) | [![Lensed accretion disk](gallery/lensed-disk.png)](gallery/lensed-disk.glsl) |
 |---|---|---|

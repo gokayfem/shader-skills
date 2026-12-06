@@ -67,6 +67,7 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Crack-free quadtree & cube-sphere terrain (`terrain-lod`) | [Kenny Pirman (`kenjinp/hello-terrain`)](https://github.com/kenjinp/hello-terrain/blob/b203ef2b38224af7179a1213fca34cff66a60def/packages/three/src/quadtree/balance2to1.ts) (`balance2to1.ts`, `seams.ts`); [SimonDev (`ProceduralTerrain_Part10`)](https://github.com/SimonDevYoutube/ProceduralTerrain_Part10/blob/09448f7cf6fa98a624cb50999109cafd378295a8/src/terrain-builder-threaded-worker.js) (`terrain-builder-threaded-worker.js`) | Original JS/GLSL ES 3.00 implementation: 2:1 balanced quadtree with 2-slot edge neighbors, 16-variant index stitching, neighbor-LOD edge normal repair, and canonical 3D cube-sphere sampling |
 
 ## World studies
 

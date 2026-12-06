@@ -36,11 +36,24 @@ def build(output, check=False):
     disk["cachedImage"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 2")
     for name, (kind, stages) in multipass_sources(lib).items():
         scenes[name] = {"kind": kind, "image": stages["image"], "buffer": stages["buffer-a"]}
+    terrain_dir = gt.SKILL_DIR / "multipass/terrain-lod"
+    if terrain_dir.is_dir():
+        scenes["terrain-lod"] = {
+            "kind": "mesh-terrain",
+            "time": 0.0,
+            "modes": [0, 1, 2, 3, 4],
+            "image": (terrain_dir / "terrain.frag.glsl").read_text(),
+            "vert": (terrain_dir / "terrain.vert.glsl").read_text(),
+            "skyFrag": (terrain_dir / "sky.frag.glsl").read_text(),
+            "skyVert": (terrain_dir / "sky.vert.glsl").read_text(),
+        }
     for scene in scenes.values():
-        scene["modes"] = sorted({int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", scene["image"])} | {0})
+        if "modes" not in scene:
+            scene["modes"] = sorted({int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", scene["image"])} | {0})
     assets = gt.SKILL_DIR / "viewer"
     data = {"prelude": gt.SHADERTOY_PRELUDE.replace("uniform sampler2D", "uniform highp sampler2D"), "main": gt.MAIN_COMPLETE, "scenes": scenes}
-    html = (assets / "viewer.html").read_text().replace("/*VIEWER_JS*/", (assets / "viewer.js").read_text())
+    terrain_js = (assets / "terrain-lod.js").read_text() if (assets / "terrain-lod.js").is_file() else ""
+    html = (assets / "viewer.html").read_text().replace("/*TERRAIN_JS*/", terrain_js).replace("/*VIEWER_JS*/", (assets / "viewer.js").read_text())
     html = html.replace("/*SCENE_DATA*/null", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
     if check:
         if not output.is_file() or output.read_text() != html:

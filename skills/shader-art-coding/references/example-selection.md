@@ -52,6 +52,7 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 |---|---|---|
 | [terrain](../templates/terrain.glsl) | `terrainHeight`, `map` | Compare the height field, grazing ridge normals and step count along the horizon. Inspect the shadow view before grading a dark slope. |
 | [alpine-valley](../templates/alpine-valley.glsl) | `alpineValleyMask`, `alpineCeiling`, `traceAlpine` | Trace a skyline ray after altering ridge height. Check that the early-out ceiling still encloses the new terrain and that the material masks follow the edited slope. |
+| [terrain-lod](../viewer/terrain-lod.js) | `balanceQuadtree`, `buildStitchedIndices`, `buildPatchGeometry` | Opt-in WebGL2 mesh study in `gallery/studies.html?scene=terrain-lod`. Toggle `Freeze LOD`, switch flat vs cube-sphere, and inspect mode 1 (grayscale), mode 2 (normals), and mode 3 (seam/LOD wireframe) across cube edges and corners. |
 | [woodland-edge](../templates/woodland-edge.glsl) | `bankDistance`, `dampGround`, `stand` | Follow a cross-section from stream to clearing. Check which species the moisture field favors and whether understory changes beneath the same crowns. |
 | [cloudline-forest](../templates/cloudline-forest.glsl) | `fir`, `projectedErrorPx` | Resize at a fixed time. Mode 4 shows which boughs switch to a crown proxy. Watch adjacent silhouettes through the transition with wind enabled. |
 
