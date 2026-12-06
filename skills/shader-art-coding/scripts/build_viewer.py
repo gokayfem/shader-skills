@@ -18,7 +18,14 @@ def multipass_sources(lib):
     common = geometry + (room_dir / "transport.glsl").read_text()
     room = {"image": gt.bundle_source(lib, "#define ROOM_RADIOSITY 1\n" + common + "void mainImage(" + image),
             "buffer-a": gt.bundle_source(lib, common + (room_dir / "buffer-a.glsl").read_text())}
-    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()), "reaction-diffusion": ("simulation", reaction)}
+    grass_dir = gt.SKILL_DIR / "multipass/grass-contact"
+    grass_common = (grass_dir / "common.glsl").read_text()
+    grass = {
+        "image": gt.bundle_source(lib, grass_common + "\n" + (grass_dir / "image.glsl").read_text(), keep_docs=False),
+        "buffer-a": gt.bundle_source(lib, grass_common + "\n" + (grass_dir / "buffer-a.glsl").read_text(), keep_docs=False),
+    }
+    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()),
+            "reaction-diffusion": ("simulation", reaction), "grass-contact": ("contact", grass)}
 
 
 def build(output, check=False):

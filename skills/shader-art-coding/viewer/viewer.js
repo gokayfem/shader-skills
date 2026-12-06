@@ -2,10 +2,13 @@ const element = id => document.getElementById(id);
 const canvas = element('view');
 const gl = canvas.getContext('webgl2', {antialias:false, preserveDrawingBuffer:true});
 const title = name => name.split('-').map(word=>word[0].toUpperCase()+word.slice(1)).join(' ');
+const urlParams=new URLSearchParams(location.search);
 const menu = element('scene'), modes = element('mode');
 for (const name of Object.keys(DATA.scenes).sort()) menu.add(new Option(title(name),name));
-menu.value = Object.hasOwn(DATA.scenes,location.hash.slice(1)) ? location.hash.slice(1) : 'lensed-disk';
-let image, buffer, targets=[], frame=0, time=0, playing=true, previous=0, nextFrame=0;
+const requestedScene=urlParams.get('scene')||location.hash.slice(1);
+menu.value = Object.hasOwn(DATA.scenes,requestedScene) ? requestedScene : 'lensed-disk';
+let image, buffer, targets=[], frame=0, time=0, simClock=0, simStep=0, playing=urlParams.get('paused')!=='1', previous=0, nextFrame=0;
+const CONTACT_FIXED_DT=1/60;
 let mouse=[0,0,0,0], scene, vs;
 const adaptiveWidths=[320,480,640,800,960,1280];
 let cadence=[], fastWindows=0, recoveryWindows=2;
@@ -64,7 +67,20 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
-    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
+    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
+    'meadow-wind':[['WIND_STRENGTH','Wind strength',0,1.8,0.70,0.05],['LOD_BOUNDARY','LOD boundary (m)',3.0,18.0,9.5,0.25],['SUN_AZIMUTH','Sun azimuth',-3.14,3.14,0.78,0.05]],
+    'grass-contact':[
+        ['PROBE_MODE','Probe mode (0=path 1=manual)',0,1,0,1],
+        ['PROBE_X','Probe X (m)',-100,100,0,0.1],
+        ['PROBE_Z','Probe Z (m)',-100,100,6.0,0.1],
+        ['WIND_STRENGTH','Wind strength',0,1.8,0.65,0.05],
+        ['SUN_AZIMUTH','Sun azimuth',-3.14,3.14,0.75,0.05],
+        ['SUN_ELEVATION','Sun elevation',0.06,1.3,0.42,0.02],
+        ['CAM_YAW','Camera yaw',-3.14,3.14,0,0.05],
+        ['CAM_PITCH','Camera pitch',0.05,0.85,0.24,0.02],
+        ['CAM_DIST','Camera distance',2.0,18.0,6.0,0.2],
+        ['LOD_BOUNDARY','LOD boundary (m)',3.0,18.0,9.5,0.25]
+    ]
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
@@ -77,7 +93,9 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
-    'reaction-diffusion':{3:'Concentrations U and V'}
+    'reaction-diffusion':{3:'Concentrations U and V'},
+    'meadow-wind':{3:'Near blades / far cover / contact',5:'Contact displacement / weight'},
+    'grass-contact':{2:'Surface normals',3:'Near blades / far cover / contact',5:'Contact displacement / weight',6:'Sun key / sky fill / AO'}
 };
 let parameters={};
 const useTransfer=()=>scene?.kind==='transfer' && element('reuse').checked;
@@ -94,11 +112,23 @@ function controls(){
     for(const [name,desc,min,max,initial,step] of knobs[menu.value]||[]){
         const label=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('output');
         slider.type='range'; Object.assign(slider,{min,max,step,value:initial});
-        value.value=String(initial);parameters[name]=initial;
+        const seeded=urlParams.has(name)?Number(urlParams.get(name)):initial;
+        const clamped=Number.isFinite(seeded)?Math.min(max,Math.max(min,seeded)):initial;
+        slider.value=String(clamped);
+        value.value=String(clamped);parameters[name]=clamped;
         slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();show();};
+        slider.dataset.param=name;
         label.append(desc,slider,value);holder.append(label);
     }
     holder.hidden=!holder.childElementCount;
+}
+function setParams(updates){
+    for(const [k,v] of Object.entries(updates||{})){
+        if(!(k in parameters)) continue;
+        parameters[k]=Number(v);
+        const slider=document.querySelector(`#controls input[data-param="${k}"]`);
+        if(slider){slider.value=String(v);if(slider.nextElementSibling)slider.nextElementSibling.value=String(v);}
+    }
 }
 
 function compile(type, code) {
@@ -111,7 +141,7 @@ function compile(type, code) {
 }
 function link(source,preserveAlpha=false) {
     for(const name of Object.keys(parameters)) {
-        const declaration=new RegExp('const\\s+float\\s+'+name+'\\s*=\\s*[0-9.]+\\s*;');
+        const declaration=new RegExp('const\\s+float\\s+'+name+'\\s*=\\s*[-+]?[0-9.]+\\s*;');
         source=source.replace(declaration,'uniform float '+name+';');
     }
     const p=gl.createProgram(), fs=compile(gl.FRAGMENT_SHADER,DATA.prelude+source+(preserveAlpha?"\nvoid main(){mainImage(st_FragColor,gl_FragCoord.xy);}":DATA.main));
@@ -143,13 +173,43 @@ function draw(shader,destination,texture,index) {
 }
 function show() {
     draw(image,null,targets.length?targets[0].tex:null,frame);
-    element('clock').value=scene.kind==='simulation' ? 'Step '+frame : time.toFixed(1)+' s';
+    element('clock').value=(scene.kind==='simulation' || scene.kind==='contact') ? 'Step '+frame : time.toFixed(1)+' s';
 }
 function advanceSimulation(steps) {
     for(let i=0;i<steps;i++) {
-        draw(buffer,targets[1],targets[0].tex,frame++);
+        if(scene.kind==='contact'){
+            time=simStep*CONTACT_FIXED_DT;
+            draw(buffer,targets[1],targets[0].tex,simStep);
+            simStep++;
+            frame=simStep;
+            simClock=Math.max(0,simStep-1)*CONTACT_FIXED_DT;
+            time=Math.max(0,simStep-1)*CONTACT_FIXED_DT;
+        } else {
+            draw(buffer,targets[1],targets[0].tex,frame++);
+        }
         targets.reverse();
     }
+}
+function stepDisplay(dt) {
+    if(scene.kind==='contact'){
+        simClock+=Math.max(0,dt);
+        const targetSteps=Math.floor((simClock+1e-9)/CONTACT_FIXED_DT)+1;
+        const needed=Math.max(0,targetSteps-simStep);
+        if(needed>0) advanceSimulation(needed);
+        return needed;
+    }
+    time+=dt;
+    if(scene.kind==='simulation') advanceSimulation(1); else frame++;
+    return 1;
+}
+function readContactField() {
+    if(!targets.length) return null;
+    const t=targets[0];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);
+    const out=new Float32Array(t.w*t.h*4);
+    gl.readPixels(0,0,t.w,t.h,gl.RGBA,gl.FLOAT,out);
+    if(gl.getError()!==gl.NO_ERROR) throw Error('Contact field readback failed');
+    return out;
 }
 function solveRoom() {
     for(let bounce=0;bounce<4;bounce++){
@@ -158,8 +218,8 @@ function solveRoom() {
     }
 }
 function reset() {
-    time=scene.time??0; frame=0; previous=0;
-    if(scene.kind==='simulation') {
+    time=scene.time??0; frame=0; simClock=0; simStep=0; previous=0;
+    if(scene.kind==='simulation' || scene.kind==='contact') {
         advanceSimulation(1);
     }
     show();
@@ -174,23 +234,30 @@ function load() {
     scene=DATA.scenes[menu.value];
     modes.replaceChildren(...scene.modes.map(n=>new Option(n===0?'Final':(diagnosticNames[menu.value]?.[n]??'Debug '+n),n)));
     element('modeLabel').hidden=scene.modes.length<2;
+    element('play').textContent=playing?'Pause':'Play';
     element('step').hidden=playing;
     element('error').textContent='';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
+        scene.kind==='contact'?'World-anchored toroidal contact field (128×128, fixed 60 Hz steps). Use controls to move/teleport probe or orbit.':
         scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
         element('reuse').checked=false;element('reuse').disabled=true;
     }
-    controls(); image=link(displaySource());
+    controls();
+    const reqMode=urlParams.get('mode');
+    if(reqMode!==null && scene.modes.includes(Number(reqMode))) modes.value=reqMode;
+    image=link(displaySource());
     if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
         if(!gl.getExtension('EXT_color_buffer_float')) throw Error('This study requires floating-point render targets.');
-        buffer=link(scene.buffer,scene.kind==='transfer');
+        buffer=link(scene.buffer,scene.kind==='transfer' || scene.kind==='contact');
         if(scene.kind==='transfer') {
             targets.push(target(canvas.width,canvas.height,true));refreshTransfer();
         } else if(scene.kind==='radiosity'){
             targets.push(target(20,4),target(20,4));
             solveRoom();
+        } else if(scene.kind==='contact'){
+            targets.push(target(128,129,true),target(128,129,true));
         } else {
             targets.push(target(scene.kind==='cache'?1536:320,scene.kind==='cache'?1536:180));
             if(scene.kind==='simulation') targets.push(target(320,180));
@@ -202,8 +269,13 @@ function load() {
 function tick(now) {
     if(playing){
         if(previous) trackCadence(now-previous);
-        time+=previous?Math.min((now-previous)/1000,0.1):0;
-        if(scene.kind==='simulation') advanceSimulation(5); else frame++;
+        const dt=previous?Math.min((now-previous)/1000,0.1):0;
+        if(scene.kind==='contact'){
+            if(dt>0) stepDisplay(dt);
+        } else {
+            time+=dt;
+            if(scene.kind==='simulation') advanceSimulation(5); else frame++;
+        }
         show();
     }
     previous=now; nextFrame=requestAnimationFrame(tick);
@@ -218,8 +290,11 @@ element('play').onclick=()=>{
     element('play').textContent=playing?'Pause':'Play';
 };
 element('step').onclick=()=>{
-    time+=1/60;
-    if(scene.kind==='simulation') advanceSimulation(1); else frame++;
+    if(scene.kind==='contact') stepDisplay(CONTACT_FIXED_DT);
+    else {
+        time+=1/60;
+        if(scene.kind==='simulation') advanceSimulation(1); else frame++;
+    }
     show();
 };
 element('save').onclick=()=>{

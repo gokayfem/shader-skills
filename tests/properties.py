@@ -450,4 +450,60 @@ PROPERTIES = [
         int f = 0;
         if (abs(i[0][0] - 1.0) + abs(i[1][1] - 1.0) + abs(i[2][2] - 1.0) + abs(i[0][1]) + abs(i[0][2]) + abs(i[1][2]) > 1e-3) f |= 1;
         return f;""", {"1": 0.002}),   # degenerate when looking straight up/down
+    ("foliage toroidal texel wrap and world window bijection", """
+        ivec2 dim = ivec2(128, 128);
+        ivec2 origin = ivec2(floor((a.xy - 0.5) * 1000.0));
+        ivec2 texel = ivec2(floor(b.xy * vec2(dim)));
+        ivec2 worldCell = foliageCellToWorld(texel, origin, dim);
+        ivec2 teleportOrigin = origin + ivec2(dim.x, 0);
+        int f = 0;
+        if (!foliageCellInWindow(worldCell, origin, dim)) f |= 1;
+        if (any(notEqual(foliageToroidalTexel(worldCell, dim), texel))) f |= 2;
+        if (foliageCellInWindow(worldCell, teleportOrigin, dim)) f |= 4;
+        return f;""", {}),
+    ("foliage velocity packing round-trips and maps zero exactly", """
+        float maxSpeed = 6.0;
+        vec2 v = (a.xy * 2.0 - 1.0) * maxSpeed;
+        vec2 u = foliageUnpackVelocity(foliagePackVelocity(v, maxSpeed), maxSpeed);
+        vec2 z = foliageUnpackVelocity(0.0, maxSpeed);
+        int f = 0;
+        if (length(u - v) > 0.01) f |= 1;
+        if (length(z) > 1e-6 || foliagePackVelocity(vec2(0.0), maxSpeed) != 0.0) f |= 2;
+        return f;""", {}),
+    ("foliage contact step recovers monotonically under critical damping", """
+        vec2 d0 = (a.xy - 0.5) * 1.0;
+        vec4 s0 = vec4(d0, a.z, 0.0);
+        vec4 s1 = foliageContactStep(s0, vec2(0.0), 0.0, 0.0, 1.0 / 60.0, 3.2, 0.95, 0.6, 6.0);
+        vec4 z0 = foliageContactStep(vec4(0.0), vec2(0.0), 0.0, 0.0, 1.0 / 60.0, 3.2, 0.95, 0.6, 6.0);
+        int f = 0;
+        if (dot(s1.rg, d0) < -1e-6 || length(s1.rg) > length(d0) + 1e-5) f |= 1;
+        if (s1.b > s0.b + 1e-5 || s1.b < 0.0) f |= 2;
+        if (any(notEqual(z0, vec4(0.0)))) f |= 4;
+        return f;""", {}),
+    ("foliage rest point inverts deformation and preserves anchor", """
+        vec3 anchor = vec3(0.2, 0.0, -0.3);
+        vec3 bendDir = normalize(vec3(a.x - 0.5, 0.0, a.y - 0.5) + vec3(0.01, 0.0, 0.0));
+        mat3 frame = foliageWindFrame(vec3(0.0, 1.0, 0.0), bendDir);
+        float span = 0.5;
+        vec2 pose = vec2(0.35 * b.x, (b.y - 0.5) * 0.8);
+        float flatten = b.z;
+        vec3 p = anchor + vec3((a.z - 0.5) * 0.2, 0.05 + 0.45 * a.w, (b.w - 0.5) * 0.2);
+        vec3 def = foliageDeformPoint(p, anchor, frame, span, pose, flatten);
+        vec3 rest = foliageRestPoint(def, anchor, frame, span, pose, flatten);
+        vec3 base = anchor - vec3(0.0, 0.1, 0.0);
+        int f = 0;
+        if (length(rest - p) > 2e-4) f |= 1;
+        if (length(foliageDeformPoint(base, anchor, frame, span, pose, flatten) - base) > 1e-5) f |= 2;
+        return f;""", {}),
+    ("foliage cover normal and AO stay bounded across LOD", """
+        vec3 gn = normalize(vec3(a.x - 0.5, 1.2, a.y - 0.5));
+        vec2 disp = (b.xy - 0.5) * 1.1;
+        float w = a.z, minAO = 0.4;
+        vec3 cn = foliageCoverNormal(gn, disp, w, 1.35);
+        float ao = foliageCoverAO(w, minAO);
+        int f = 0;
+        if (abs(length(cn) - 1.0) > 1e-4) f |= 1;
+        if (ao < minAO - 1e-5 || ao > 1.0 + 1e-5) f |= 2;
+        if (length(foliageCoverNormal(gn, vec2(0.0), w, 1.35) - gn) > 1e-5) f |= 4;
+        return f;""", {}),
 ]

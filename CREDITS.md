@@ -67,6 +67,7 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Grass contact field & LOD continuity | SamG-Coder ([BakedVoxelLighting](https://github.com/SamG-Coder/BakedVoxelLighting), [LawnGrass](https://github.com/SamG-Coder/LawnGrass)), SimonDev ([Quick_Grass](https://github.com/SimonDevYoutube/Quick_Grass)), [glsl-studies wind](https://github.com/gokayfem/glsl-studies/blob/main/common/wind.glsl) | Original toroidal contact grid, critically damped recovery, rest-pose wind+contact bend, near bent blades and far ground-cover normal/AO response |
 
 ## World studies
 
