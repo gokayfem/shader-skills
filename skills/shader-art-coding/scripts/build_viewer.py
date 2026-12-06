@@ -18,7 +18,14 @@ def multipass_sources(lib):
     common = geometry + (room_dir / "transport.glsl").read_text()
     room = {"image": gt.bundle_source(lib, "#define ROOM_RADIOSITY 1\n" + common + "void mainImage(" + image),
             "buffer-a": gt.bundle_source(lib, common + (room_dir / "buffer-a.glsl").read_text())}
-    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()), "reaction-diffusion": ("simulation", reaction)}
+    leaf_dir = gt.SKILL_DIR / "multipass/curled-leaf"
+    leaf_tpl = (gt.TEMPLATE_DIR / "curled-leaf.glsl").read_text()
+    leaf_geom, leaf_img = leaf_tpl.split("void mainImage(", 1)
+    leaf_common = leaf_geom + (leaf_dir / "transport.glsl").read_text()
+    leaf = {"image": gt.bundle_source(lib, "#define LEAF_TRANSFER_ATLAS 1\n" + leaf_common + "void mainImage(" + leaf_img),
+            "buffer-a": gt.bundle_source(lib, leaf_geom + (leaf_dir / "buffer-a.glsl").read_text())}
+    return {"curled-leaf-transfer": ("leaf-transfer", leaf), "room-radiosity": ("radiosity", room),
+            "alpine-cache": ("cache", passes()), "reaction-diffusion": ("simulation", reaction)}
 
 
 def build(output, check=False):
@@ -35,7 +42,9 @@ def build(output, check=False):
     disk["buffer"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 1")
     disk["cachedImage"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 2")
     for name, (kind, stages) in multipass_sources(lib).items():
-        scenes[name] = {"kind": kind, "image": stages["image"], "buffer": stages["buffer-a"]}
+        time_m = re.search(r"@render time=([\d.]+)", stages["image"])
+        scenes[name] = {"kind": kind, "image": stages["image"], "buffer": stages["buffer-a"],
+                        **({"time": float(time_m[1])} if time_m else {})}
     for scene in scenes.values():
         scene["modes"] = sorted({int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", scene["image"])} | {0})
     assets = gt.SKILL_DIR / "viewer"

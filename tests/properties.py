@@ -450,4 +450,45 @@ PROPERTIES = [
         int f = 0;
         if (abs(i[0][0] - 1.0) + abs(i[1][1] - 1.0) + abs(i[2][2] - 1.0) + abs(i[0][1]) + abs(i[0][2]) + abs(i[1][2]) > 1e-3) f |= 1;
         return f;""", {"1": 0.002}),   # degenerate when looking straight up/down
+    ("real SH L=0..3 satisfies the spherical harmonic addition theorem", """
+        vec3 u = normalize(a.xyz * 2.0 - 1.0 + 1e-4);
+        vec3 v = normalize(b.xyz * 2.0 - 1.0 + 1e-4);
+        float c = dot(u, v);
+        vec4 u0, u1, u3a, v0, v1, v3a;
+        float u2, v2;
+        vec3 u3b, v3b;
+        shBasisL2(u, u0, u1, u2);
+        shBasisL2(v, v0, v1, v2);
+        shBasisL3(u, u3a, u3b);
+        shBasisL3(v, v3a, v3b);
+        float inv4pi = 1.0 / (4.0 * PI);
+        int f = 0;
+        if (abs(u0.x * v0.x - inv4pi) > 1e-5) f |= 1;
+        if (abs(dot(u0.yzw, v0.yzw) - 3.0 * inv4pi * c) > 1e-4) f |= 2;
+        if (abs(dot(u1, v1) + u2 * v2 - 5.0 * inv4pi * 0.5 * (3.0 * c * c - 1.0)) > 1e-4) f |= 4;
+        if (abs(dot(u3a, v3a) + dot(u3b, v3b) - 7.0 * inv4pi * 0.5 * (5.0 * c * c * c - 3.0 * c)) > 2e-4) f |= 8;
+        return f;""", {}),
+    ("SH Lambert projection, windowing and thin-leaf Beer transmittance invariants", """
+        vec3 n = normalize(a.xyz * 2.0 - 1.0 + 1e-4);
+        vec4 c0, c1;
+        float c2;
+        shProjectLambertL2(n, c0, c1, c2);
+        float atN = shEvalL2(n, c0, c1, c2);
+        float atOpp = shEvalL2(-n, c0, c1, c2);
+        float win1 = shEvalL2Windowed(n, c0, c1, c2, 1.0);
+        float win0 = shEvalL2Windowed(n, c0, c1, c2, 0.0);
+        float eval3 = shEvalL3(n, c0, c1, c2, vec4(0.0), vec3(0.0));
+        vec3 baseT = vec3(0.16, 0.42, 0.045);
+        vec3 absR = vec3(1.6, 1.2, 2.2);
+        vec3 t0 = leafBeerTransmittance(baseT, absR, 0.0);
+        vec3 tA = leafBeerTransmittance(baseT, absR, b.x * 0.5);
+        vec3 tB = leafBeerTransmittance(baseT, absR, b.x * 0.5 + 0.5 * b.y);
+        vec3 frontSel = shThinLeafTransfer(vec3(-0.2, 0.4, 0.1), vec3(0.5, 0.3, 0.2), true, 0.0);
+        vec3 backSel = shThinLeafTransfer(vec3(-0.2, 0.4, 0.1), vec3(0.5, 0.3, 0.2), false, 0.0);
+        int f = 0;
+        if (abs(atN - 1.0625) > 2e-4 || abs(atOpp - 0.0625) > 2e-4) f |= 1;
+        if (abs(win1 - atN) > 1e-5 || abs(eval3 - atN) > 1e-5 || win0 >= atN) f |= 2;
+        if (length(t0 - baseT) > 1e-6 || any(greaterThan(tB, tA + 1e-6)) || any(lessThan(tB, vec3(0.0)))) f |= 4;
+        if (frontSel.x != 0.0 || abs(frontSel.y - 0.4) > 1e-6 || length(backSel - vec3(0.5, 0.3, 0.2)) > 1e-6) f |= 8;
+        return f;""", {}),
 ]

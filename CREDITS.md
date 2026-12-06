@@ -45,6 +45,9 @@ default to CC BY-NC-SA 3.0, which is incompatible with MIT.
 | Finite-depth gravity-wave dispersion | [MIT Marine Hydrodynamics lecture 20](https://ocw.mit.edu/courses/2-20-marine-hydrodynamics-13-021-spring-2005/5d48a5937971d973fd8ca90c051a83f8_lecture20.pdf) | mathematical relation, original implementation |
 | Exact dielectric Fresnel and Beer-Lambert attenuation | [PBRT reflection/transmission](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission), [transmittance](https://www.pbr-book.org/4ed/Volume_Scattering/Transmittance) | equations reimplemented; no PBRT source copied |
 | Coastal refraction pipeline comparison | [GPU Gems 2 chapter 19, Generic Refraction Simulation](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation) | reference for scene-buffer alternatives; local coastal shader traces a procedural heightfield instead |
+| Real spherical harmonics basis, zonal Lambert projection, and Hanning anti-ringing windowing | Ramamoorthi and Hanrahan, SIGGRAPH 2001; Sloan, Kautz and Snyder, SIGGRAPH 2002; Peter-Pike Sloan, "Stupid Spherical Harmonics (SH) Tricks", GDC 2008 | math, original GLSL ES 3.00 implementation |
+| Thin-leaf Beer-Lambert chlorophyll transmittance | Jacquemoud and Baret, "PROSPECT: A model of leaf optical properties spectra", Remote Sensing of Environment 34(2), 1990 | optical attenuation concept, original implementation |
+| Relightable transfer factorization & coarse-proxy bounce comparison | Informed by [Akella `20-cocoon`](https://github.com/akella/codevember-2026/tree/16f83bf/20-cocoon) (separating lamp-direction basis from surface response) and [Mr.doob `19/bake.js`](https://github.com/mrdoob/codevember-2026/blob/6c8166d/19/bake.js) (coarse proxy bounce baseline) | concepts only; original procedural baker, GLSL shaders, and benchmarks |
 
 
 ## Material and vegetation studies

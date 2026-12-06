@@ -26,6 +26,7 @@ Tags: **exact** is a true Euclidean distance, safe for blending, AO, shadows and
 - [relativity](#relativity) - null rays in a Schwarzschild orbital plane, in units of the Schwarzschild radius.
 - [camera](#camera) - look-at frames, primary rays, field of view, thin-lens depth of field
 - [shading](#shading) - BRDF terms and practical lighting models
+- [transfer](#transfer) - real spherical harmonics and thin-surface light transfer helpers
 - [water](#water) - finite-depth wave dispersion, analytic wave derivatives, exact dielectric Fresnel and RGB attenuation
 - [color](#color) - transfer functions, perceptual color (Oklab / OkLCh), palettes, luminance, blackbody light colors
 - [tonemap](#tonemap) - map scene-linear HDR to display range
@@ -260,6 +261,20 @@ shading: BRDF terms and practical lighting models. Vectors are unit length: n = 
 - `float translucency(vec3 n, vec3 v, vec3 l, float distortion, float power, float thickness)` - Fast translucency (Barre-Brisebois and Bouchard 2011): light passing through thin parts, seen from the back. distortion bends the light along the normal (0.2-0.5). thickness is 0 (thin) .. 1 (thick); see sdfThickness. *Use: leaves, ears, wax, jade, marble, backlit petals, jellyfish.*
 - `float rimLight(vec3 n, vec3 v, float power)` - Rim light from the viewing angle: strongest at silhouettes. *Use: character separation from background, fresnel-like glow, stylized outlines.*
 - `float diffusePatchWeight(vec3 point, vec3 normal, vec3 center, vec3 patchNormal, float area)` - Approximate diffuse form factor from a small, oriented patch to a surface point. Both normals point out of their surfaces. Area is in squared world units. The finite area softens near-field error. *Use: room color bleeding, emissive wall tiles, diffuse bounce from a coarse surface cache.*
+
+## transfer
+
+transfer: real spherical harmonics and thin-surface light transfer helpers. Directions are unit length. Real orthonormal SH bands follow standard Condon-Shortley-free real basis ordering: L=0: Y00; L=1: Y1,-1(y), Y1,0(z), Y1,1(x); L=2: Y2,-2(xy), Y2,-1(yz), Y2,0(3z^2-1), Y2,1(xz), Y2,2(x^2-y^2); L=3: Y3,-3..Y3,+3.
+
+- `vec4 shBasisL1(vec3 d)` - Real orthonormal Spherical Harmonics basis for bands L=0 and L=1 (4 coefficients). *Use: directional irradiance, diffuse probes, low-order precomputed radiance transfer.*
+- `void shBasisL2(vec3 d, out vec4 b0, out vec4 b1, out float b2)` - Real orthonormal Spherical Harmonics basis through order 2 (L=0..2, 9 coefficients packed as b0, b1, b2). *Use: relightable diffuse transfer, curled-leaf bounce, light probes, ambient occlusion transfer.*
+- `void shBasisL3(vec3 d, out vec4 b3a, out vec3 b3b)` - Real orthonormal Spherical Harmonics band L=3 basis (7 extra coefficients packed as b3a, b3b). Pair with shBasisL2 for full order-3 (16-coefficient) directional transfer. *Use: higher-order relightable transfer, sharper grazing shadows and crease bounce.*
+- `float shEvalL2(vec3 d, vec4 c0, vec4 c1, float c2)` - Evaluate a scalar order-2 real Spherical Harmonics signal at unit direction d. *Use: reconstructing baked directional transfer for one color channel.*
+- `float shEvalL2Windowed(vec3 d, vec4 c0, vec4 c1, float c2, float window)` - Evaluate a scalar order-2 SH signal with Hanning-style band damping (window in [0,1]; 1 = unwindowed). Lowering window suppresses Gibbs ringing and negative lobes under bright grazing lights at the cost of softness. *Use: anti-ringing relightable transfer under harsh directional or grazing lamps.*
+- `float shEvalL3(vec3 d, vec4 c0, vec4 c1, float c2, vec4 c3a, vec3 c3b)` - Evaluate a scalar order-3 real Spherical Harmonics signal (16 coefficients) at unit direction d. *Use: higher-order directional transfer baseline comparison.*
+- `void shProjectLambertL2(vec3 n, out vec4 c0, out vec4 c1, out float c2)` - Analytic order-2 SH projection of an unoccluded clamped cosine lobe max(dot(n, w), 0) (artist units). Useful as an analytic diffuse reference and for validating SH reconstruction accuracy. *Use: diffuse hemisphere baseline, SH irradiance validation, thin-leaf direct transfer.*
+- `vec3 leafBeerTransmittance(vec3 baseTrans, vec3 absorbRate, float thicknessMask)` - Beer-Lambert thin-leaf chlorophyll transmittance attenuated by a normalized vein/thickness mask in [0,1]. *Use: backlit leaves, petals, thin botanical membranes, subsurface transmission masks.*
+- `vec3 shThinLeafTransfer(vec3 frontTransfer, vec3 backTransfer, bool isFront, float minValue)` - Select front or back transfer radiance for a thin two-sided surface and clamp optional negative ringing. Pass minValue = 0.0 for physical display, or a negative sentinel when inspecting raw SH negative lobes. *Use: two-sided foliage, thin shells, cloth, paper and botanical relightable transfer.*
 
 ## water
 

@@ -129,6 +129,26 @@ def main():
         before = page.locator("#view").evaluate("c=>c.toDataURL()")
         lamp.fill("-0.7")
         assert page.locator("#view").evaluate("c=>c.toDataURL()") != before
+        page.select_option("#scene", "curled-leaf-transfer")
+        leaf_transfer = page.evaluate("""() => {
+            const t = targets[0], rgb = new Float32Array(t.w * t.h * 4);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+            gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.FLOAT, rgb);
+            if (gl.getError() !== gl.NO_ERROR) throw Error('Leaf transfer atlas readback failed');
+            let finite = true, front = 0, back = 0;
+            const half = (t.h / 2) * t.w * 4;
+            for (let i = 0; i < rgb.length; i += 4) {
+                if (!Number.isFinite(rgb[i]) || !Number.isFinite(rgb[i+1]) || !Number.isFinite(rgb[i+2])) finite = false;
+                const v = Math.abs(rgb[i]) + Math.abs(rgb[i+1]) + Math.abs(rgb[i+2]);
+                if (i < half) front += v; else back += v;
+            }
+            return {w: t.w, h: t.h, finite, front: front > 1, back: back > 1};
+        }""")
+        assert leaf_transfer["finite"] and leaf_transfer["front"] and leaf_transfer["back"], leaf_transfer
+        leaf_lamp = page.get_by_label("Lamp angle", exact=False)
+        leaf_before = page.locator("#view").evaluate("c=>c.toDataURL()")
+        leaf_lamp.fill("1.05")
+        assert page.locator("#view").evaluate("c=>c.toDataURL()") != leaf_before
         page.select_option("#scene", "lensed-disk")
         comparison = page.evaluate("""count => {
             const direct=link(scene.image), bytes=canvas.width*canvas.height*4;

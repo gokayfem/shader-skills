@@ -52,6 +52,8 @@ function trackCadence(interval) {
 // name, label, minimum, maximum, default, increment. Turn just these named constants into live uniforms.
 const knobs={
     'patinated-brass':[['SHUFFLE','Stochastic grain',0,1,1,1]],
+    'curled-leaf':[['LAMP_ANGLE','Lamp angle',-3.15,3.15,0,0.05],['LAMP_POWER','Lamp intensity',0.5,5,2.2,0.1],['CAMERA_ARC','Camera orbit',-3.12,3.12,0.72,0.04]],
+    'curled-leaf-transfer':[['LAMP_ANGLE','Lamp angle',-3.15,3.15,0,0.05],['LAMP_POWER','Lamp intensity',0.5,5,2.2,0.1],['CAMERA_ARC','Camera orbit',-3.12,3.12,0.72,0.04],['SH_WINDOW','SH window',0.5,1,1,0.02]],
     'room-radiosity':[['PANEL_X','Lamp position',-0.7,0.7,0.15,0.025],['BOUNCE','Indirect contribution',0,3,1,0.05]],
     'kelp-passage':[['CURRENT','Current strength',0,1.5,0.7,0.05],['SHAFTS','Sun shafts',0,2,0.8,0.05]],
     'sponge-shelf':[['LANTERN','Rim fluorescence',0,3,1.2,0.05]],
@@ -68,6 +70,8 @@ const knobs={
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
+    'curled-leaf':{1:'Direct-only',2:'Indirect-only (bounce + trans)',3:'Reference (multi-ray)',4:'Analytic SH-L2',5:'Normals & veins',6:'Bounce & SH diagnostic'},
+    'curled-leaf-transfer':{1:'Direct-only',2:'Indirect-only (bounce + trans)',3:'Reference (multi-ray)',4:'Coarse proxy (8×8)',5:'Order-3 SH transfer',6:'SH vs Reference error × 6'},
     'room-radiosity':{6:'Indirect radiance'},
     'kelp-passage':{3:'Kelp / wildlife / shafts'}, 'sponge-shelf':{2:'Surface normals'},
     'ribbed-wreck':{4:'Trace cost'}, 'pigment-chamber':{6:'Direct / left / right bounce'},
@@ -177,7 +181,8 @@ function load() {
     element('step').hidden=playing;
     element('error').textContent='';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
-        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':'';
+        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':
+        scene.kind==='leaf-transfer'?'Front & back real SH (L=0..3) irradiance transfer is baked once into a 512 × 64 RGBA16F atlas. Drag to orbit camera.':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
         element('reuse').checked=false;element('reuse').disabled=true;
@@ -191,6 +196,9 @@ function load() {
         } else if(scene.kind==='radiosity'){
             targets.push(target(20,4),target(20,4));
             solveRoom();
+        } else if(scene.kind==='leaf-transfer'){
+            targets.push(target(512,64));
+            draw(buffer,targets[0],null,0);
         } else {
             targets.push(target(scene.kind==='cache'?1536:320,scene.kind==='cache'?1536:180));
             if(scene.kind==='simulation') targets.push(target(320,180));

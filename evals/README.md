@@ -9,7 +9,7 @@ again with no plugin, and the report shows both scores and their difference, `Δ
 
 ## Cases
 
-Six positive cases should trigger the skill. Three near-miss negatives sound shader-adjacent but should not.
+Seven positive cases should trigger the skill. Three near-miss negatives sound shader-adjacent but should not.
 
 | Case | Kind | The prompt asks for | Case-specific graders |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Six positive cases should trigger the skill. Three near-miss negatives sound sha
 | `poster-2d` | positive | a flat 2D poster: sun disc, mountain silhouettes, frame, halftone | |
 | `fix-twist-holes` | positive, repair | a fix for a twisted column with holes. The prompt includes the shader, whose `map()` twists a box at 3 rad/unit with no Lipschitz correction | `twist-corrected` (judge) |
 | `port-webgl1` | positive, repair | a port of a WebGL1 shader that uses `#version 100`, uniforms, `texture2D`, `gl_FragColor` and a sine hash | `samples-ichannel0`, `no-webgl1-io` |
+| `relightable-husk` | positive | a translucent folded botanical seed husk with front/back real SH directional transfer and transport diagnostics | `uses-sh-transfer`, `separates-transport-modes` |
 | `neg-css-gradient` | negative | a "shader demo" animated gradient in plain CSS | `css-gradient`, `css-keyframes` |
 | `neg-hlsl-compute` | negative | a Unity HLSL compute shader for a separable Gaussian blur | `hlsl-kernels`, `no-glsl` |
 | `neg-matplotlib-noise` | negative | a Perlin-noise heatmap with matplotlib | `uses-matplotlib`, `saves-figure` |
