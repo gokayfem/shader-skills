@@ -96,17 +96,31 @@ void material(float id, vec3 p, float footprint, out vec3 albedo, out float roug
         albedo = mix(stone, lines, 0.32 * voxGrid * topMask);
         rough = 0.72;
     } else if (id == MAT_TORUS) {
-        albedo = srgbToLinear(vec3(0.80, 0.37, 0.24));
-        rough = 0.28;
+        float grainFade = 1.0 - smoothstep(0.004, 0.020, footprint);
+        float glazeVar = 0.035 * gradientNoise(p.xz * 14.0 + p.y * 9.0) * grainFade;
+        albedo = srgbToLinear(vec3(0.80, 0.37, 0.24)) * (1.0 + glazeVar);
+        rough = clamp(0.27 - 0.04 * glazeVar, 0.20, 0.36);
     } else {
         vec3 pc = p - CAPSULE_POS;
-        float r = length(pc.xz);
-        float innerMask = 1.0 - smoothstep(CAPSULE_MID_R - 0.01, CAPSULE_MID_R + 0.01, r);
-        vec3 outerCol = srgbToLinear(vec3(0.56, 0.49, 0.34));
-        vec3 innerCol = srgbToLinear(vec3(0.24, 0.22, 0.17));
-        albedo = mix(outerCol, innerCol, innerMask);
-        rough = mix(0.38, 0.62, innerMask);
-        metal = 0.12;
+        pc.xz = rot2(-0.38) * pc.xz;
+        float rShell = (pc.y < -CAPSULE_HALF_H) ? length(pc - vec3(0.0, -CAPSULE_HALF_H, 0.0)) : length(pc.xz);
+        float innerMask = 1.0 - smoothstep(CAPSULE_MID_R - 0.006, CAPSULE_MID_R + 0.006, rShell);
+        float cutFace = 0.0;
+        if (CUTAWAY > 0.01) {
+            float angle = mix(0.02, 1.12, clamp(CUTAWAY, 0.0, 1.0));
+            float wedge = abs(pc.x) * cos(angle) - pc.z * sin(angle);
+            float cutFloor = -0.34 - pc.y;
+            float cutRegion = smaxCut(wedge, cutFloor, 0.028);
+            cutFace = 1.0 - smoothstep(0.002, 0.010, abs(cutRegion));
+        }
+        float grainFade = 1.0 - smoothstep(0.004, 0.022, footprint);
+        float fineGrain = gradientNoise(pc.xz * 26.0 + vec2(pc.y * 18.0)) * grainFade;
+        vec3 outerCol = srgbToLinear(vec3(0.58, 0.50, 0.35)) * (1.0 + 0.045 * fineGrain);
+        vec3 innerCol = srgbToLinear(vec3(0.30, 0.26, 0.20)) * (1.0 + 0.055 * fineGrain);
+        vec3 cutCol = srgbToLinear(vec3(0.74, 0.68, 0.54)) * (1.0 + 0.03 * fineGrain);
+        albedo = mix(mix(outerCol, innerCol, innerMask), cutCol, 0.85 * cutFace);
+        rough = mix(mix(0.38, 0.68, innerMask), 0.54, cutFace);
+        metal = mix(0.08, 0.0, cutFace);
     }
 }
 
@@ -137,7 +151,7 @@ vec3 render(vec2 fragCoord) {
 
     vec3 sky = mix(srgbToLinear(vec3(0.12, 0.15, 0.19)), srgbToLinear(vec3(0.28, 0.36, 0.46)), saturate(0.5 + 0.8 * rd.y));
     vec3 hit = (STEP_MODE >= 0.5)
-        ? raymarchRefined(ro, rd, 0.05, 18.0, 0.75, h, 6)
+        ? raymarchRefined(ro, rd, 0.05, 18.0, 0.75, h, 8)
         : raymarchNaiveSampled(ro, rd, 0.05, 18.0, h);
 
 #if DEBUG_MODE == 4
@@ -200,7 +214,8 @@ vec3 render(vec2 fragCoord) {
         return stageCol * lit5;
     }
     float worldErr = abs(mapAnalytic(p5).x);
-    float errNorm = saturate(worldErr / max(0.35 * h, 1e-4));
+    // Fixed world-space error scale (0.015 units) matching templates/mesh-sdf-baker.glsl.
+    float errNorm = saturate(worldErr / 0.015);
     float thinWarn = (hit.y == MAT_CAPSULE) ? (1.0 - smoothstep(0.6, 1.5, WALL_THICKNESS / h)) : 0.0;
     vec3 base5 = vec3(0.16, 0.18, 0.22) * lit5;
     return clamp(base5 + vec3(0.85 * errNorm, 0.12 * errNorm, 0.78 * thinWarn), 0.0, 1.0);
@@ -232,7 +247,10 @@ vec3 render(vec2 fragCoord) {
     vec3 spec = envBRDFApprox(f0, max(dot(n, v), 0.0), rough)
               * mix(groundFill, skyFill * 1.4, smoothstep(-0.2, 0.4, refl.y)) * ao;
     vec3 bounceDir = normalize(vec3(-sunDir.x, 0.15, -sunDir.z));
-    vec3 bounce = albedo * (1.0 - metal) * vec3(0.24, 0.20, 0.16) * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
+    vec3 bounce = albedo * (1.0 - metal) * vec3(0.26, 0.22, 0.17) * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
+    if (hit.y == MAT_CAPSULE) {
+        bounce += albedo * vec3(0.28, 0.23, 0.16) * (1.0 - ao) * (0.45 + 0.55 * saturate(n.y * 0.5 + 0.5));
+    }
 
 #if DEBUG_MODE == 6
     return vec3(luminance(key), luminance(fill + bounce), luminance(spec));

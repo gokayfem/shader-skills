@@ -5,8 +5,8 @@ const float CUTAWAY = 0.35;          // 0 closed capsule | >0 split-shell cutawa
 
 const vec3  VOL_MIN = vec3(-1.22, -0.02, -0.66);
 const vec3  VOL_MAX = vec3(1.22, 1.26, 0.66);
-const vec3  VOL_DIMS = vec3(64.0, 64.0, 64.0);
-const float VOL_TILES_PER_ROW = 8.0; // 8 x 8 tiles of 64 x 64 slices = 512 x 512 atlas
+const vec3  VOL_DIMS = vec3(128.0, 64.0, 64.0);
+const float VOL_TILES_PER_ROW = 8.0; // 8 x 8 tiles of 128 x 64 slices = 1024 x 512 isotropic atlas (~0.020 voxel)
 
 const vec3  TORUS_POS = vec3(-0.62, 0.56, 0.04);
 const vec2  TORUS_RAD = vec2(0.40, 0.145);
@@ -21,8 +21,8 @@ const float MAT_TORUS = 3.0;
 const float MAT_CAPSULE = 4.0;
 
 float sdfVoxelSpacing() {
-    vec3 span = VOL_MAX - VOL_MIN;
-    return max(span.x, max(span.y, span.z)) / 63.0;
+    vec3 spacing = (VOL_MAX - VOL_MIN) / max(VOL_DIMS - 1.0, vec3(1.0));
+    return max(spacing.x, max(spacing.y, spacing.z));
 }
 
 vec3 torusMeshVertex(float iu, float iv, float nu, float nv) {
@@ -32,11 +32,11 @@ vec3 torusMeshVertex(float iu, float iv, float nu, float nv) {
     return vec3(rr * cos(u), TORUS_RAD.y * sin(v), rr * sin(u));
 }
 
-// Local-patch closest-triangle query on a closed 48 x 24 oriented torus mesh using udTriangle / closestPointOnTriangle.
+// Local-patch closest-triangle query on a closed 72 x 36 oriented torus mesh (5,184 tris, matching bake_mesh_sdf.py).
 // Returns vec2(signedMeshDist, signDisagreementFlag).
 vec2 meshTorusSigned(vec3 p) {
-    const float NU = 48.0;
-    const float NV = 24.0;
+    const float NU = 72.0;
+    const float NV = 36.0;
     float rXZ = length(p.xz);
     float angU = (rXZ > 1e-6) ? atan(p.z, p.x) : 0.0;
     if (angU < 0.0) angU += TAU;
@@ -98,6 +98,11 @@ float sdHollowCapsuleExact(vec3 p, float halfH, float midR, float cutY, float wa
     return dCenter - 0.5 * wallThick;
 }
 
+float smaxCut(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / max(k, 1e-5);
+    return max(a, b) + h * h * k * 0.25;
+}
+
 float analyticCapsuleWithCutaway(vec3 p) {
     vec3 pc = p - CAPSULE_POS;
     pc.xz = rot2(-0.38) * pc.xz;
@@ -106,8 +111,8 @@ float analyticCapsuleWithCutaway(vec3 p) {
         float angle = mix(0.02, 1.12, clamp(CUTAWAY, 0.0, 1.0));
         float wedge = abs(pc.x) * cos(angle) - pc.z * sin(angle);
         float cutFloor = -0.34 - pc.y;
-        float cutRegion = max(wedge, cutFloor);
-        dc = max(dc, -cutRegion);
+        float cutRegion = smaxCut(wedge, cutFloor, 0.028);
+        dc = smaxCut(dc, -cutRegion, 0.014);
     }
     return dc;
 }

@@ -17,6 +17,11 @@ mat2 rot2(float a) {
 }
 
 // ---- shader-skills library: hash ----
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
 uvec3 pcg3d(uvec3 v) {
     v = v * 1664525u + 1013904223u;
     v.x += v.y * v.z;
@@ -32,9 +37,91 @@ float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
 vec2 uintToUnit(uvec2 h) { return vec2(h >> 8u) * (1.0 / 16777216.0); }
 vec3 uintToUnit(uvec3 h) { return vec3(h >> 8u) * (1.0 / 16777216.0); }
 vec4 uintToUnit(uvec4 h) { return vec4(h >> 8u) * (1.0 / 16777216.0); }
+float hash12(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)));
+    return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
+}
 vec2 hash22(vec2 p) {
     ivec2 q = ivec2(floor(p));
     return uintToUnit(pcg3d(uvec3(q.x, q.y, 0x2545u))).xy;
+}
+vec3 hash33(vec3 p) { return uintToUnit(pcg3d(uvec3(ivec3(floor(p))))); }
+
+// ---- shader-skills library: noise ----
+vec2 quinticFade(vec2 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+vec3 quinticFade(vec3 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+vec2 quinticFadeDeriv(vec2 f) { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+vec3 quinticFadeDeriv(vec3 f) { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+vec2 latticeGradient(vec2 cell) {
+    float a = TAU * hash12(cell);
+    return vec2(cos(a), sin(a));
+}
+vec3 gradientNoiseD(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = quinticFade(f), du = quinticFadeDeriv(f);
+    vec2 ga = latticeGradient(i);
+    vec2 gb = latticeGradient(i + vec2(1.0, 0.0));
+    vec2 gc = latticeGradient(i + vec2(0.0, 1.0));
+    vec2 gd = latticeGradient(i + vec2(1.0, 1.0));
+    float va = dot(ga, f);
+    float vb = dot(gb, f - vec2(1.0, 0.0));
+    float vc = dot(gc, f - vec2(0.0, 1.0));
+    float vd = dot(gd, f - vec2(1.0, 1.0));
+    float k = va - vb - vc + vd;
+    float value = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k;
+    vec2 deriv = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd)
+               + du * (vec2(vb - va, vc - va) + u.yx * k);
+    return vec3(value, deriv);
+}
+float gradientNoise(vec2 p) { return gradientNoiseD(p).x; }
+float latticeGradDot(vec3 cell, vec3 corner, vec3 f) {
+    vec3 g = hash33(cell + corner) * 2.0 - 1.0;
+    return dot(g, f - corner);
+}
+float gradientNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = quinticFade(f);
+    return mix(mix(mix(latticeGradDot(i, vec3(0, 0, 0), f), latticeGradDot(i, vec3(1, 0, 0), f), u.x),
+                   mix(latticeGradDot(i, vec3(0, 1, 0), f), latticeGradDot(i, vec3(1, 1, 0), f), u.x), u.y),
+               mix(mix(latticeGradDot(i, vec3(0, 0, 1), f), latticeGradDot(i, vec3(1, 0, 1), f), u.x),
+                   mix(latticeGradDot(i, vec3(0, 1, 1), f), latticeGradDot(i, vec3(1, 1, 1), f), u.x), u.y), u.z);
+}
+vec4 gradientNoiseD(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = quinticFade(f), du = quinticFadeDeriv(f);
+    vec3 g000 = hash33(i) * 2.0 - 1.0;
+    vec3 g100 = hash33(i + vec3(1, 0, 0)) * 2.0 - 1.0;
+    vec3 g010 = hash33(i + vec3(0, 1, 0)) * 2.0 - 1.0;
+    vec3 g110 = hash33(i + vec3(1, 1, 0)) * 2.0 - 1.0;
+    vec3 g001 = hash33(i + vec3(0, 0, 1)) * 2.0 - 1.0;
+    vec3 g101 = hash33(i + vec3(1, 0, 1)) * 2.0 - 1.0;
+    vec3 g011 = hash33(i + vec3(0, 1, 1)) * 2.0 - 1.0;
+    vec3 g111 = hash33(i + vec3(1, 1, 1)) * 2.0 - 1.0;
+    float v000 = dot(g000, f);
+    float v100 = dot(g100, f - vec3(1, 0, 0));
+    float v010 = dot(g010, f - vec3(0, 1, 0));
+    float v110 = dot(g110, f - vec3(1, 1, 0));
+    float v001 = dot(g001, f - vec3(0, 0, 1));
+    float v101 = dot(g101, f - vec3(1, 0, 1));
+    float v011 = dot(g011, f - vec3(0, 1, 1));
+    float v111 = dot(g111, f - vec3(1, 1, 1));
+    // value = v000 + kx u.x + ky u.y + kz u.z + kxy u.x u.y + kyz u.y u.z + kzx u.z u.x + kxyz u.x u.y u.z
+    float kx = v100 - v000, ky = v010 - v000, kz = v001 - v000;
+    float kxy = v000 - v100 - v010 + v110;
+    float kyz = v000 - v010 - v001 + v011;
+    float kzx = v000 - v100 - v001 + v101;
+    float kxyz = -v000 + v100 + v010 - v110 + v001 - v101 - v011 + v111;
+    float value = v000 + kx * u.x + ky * u.y + kz * u.z
+                + kxy * u.x * u.y + kyz * u.y * u.z + kzx * u.z * u.x + kxyz * u.x * u.y * u.z;
+    vec3 grad = g000 + (g100 - g000) * u.x + (g010 - g000) * u.y + (g001 - g000) * u.z
+              + (g000 - g100 - g010 + g110) * u.x * u.y
+              + (g000 - g010 - g001 + g011) * u.y * u.z
+              + (g000 - g100 - g001 + g101) * u.z * u.x
+              + (-g000 + g100 + g010 - g110 + g001 - g101 - g011 + g111) * u.x * u.y * u.z
+              + du * vec3(kx + kxy * u.y + kzx * u.z + kxyz * u.y * u.z,
+                          ky + kxy * u.x + kyz * u.z + kxyz * u.x * u.z,
+                          kz + kyz * u.y + kzx * u.x + kxyz * u.x * u.y);
+    return vec4(value, grad);
 }
 
 // ---- shader-skills library: pattern ----
@@ -310,8 +397,8 @@ const float CUTAWAY = 0.35;          // 0 closed capsule | >0 split-shell cutawa
 
 const vec3  VOL_MIN = vec3(-1.22, -0.02, -0.66);
 const vec3  VOL_MAX = vec3(1.22, 1.26, 0.66);
-const vec3  VOL_DIMS = vec3(64.0, 64.0, 64.0);
-const float VOL_TILES_PER_ROW = 8.0; // 8 x 8 tiles of 64 x 64 slices = 512 x 512 atlas
+const vec3  VOL_DIMS = vec3(128.0, 64.0, 64.0);
+const float VOL_TILES_PER_ROW = 8.0; // 8 x 8 tiles of 128 x 64 slices = 1024 x 512 isotropic atlas (~0.020 voxel)
 
 const vec3  TORUS_POS = vec3(-0.62, 0.56, 0.04);
 const vec2  TORUS_RAD = vec2(0.40, 0.145);
@@ -326,8 +413,8 @@ const float MAT_TORUS = 3.0;
 const float MAT_CAPSULE = 4.0;
 
 float sdfVoxelSpacing() {
-    vec3 span = VOL_MAX - VOL_MIN;
-    return max(span.x, max(span.y, span.z)) / 63.0;
+    vec3 spacing = (VOL_MAX - VOL_MIN) / max(VOL_DIMS - 1.0, vec3(1.0));
+    return max(spacing.x, max(spacing.y, spacing.z));
 }
 
 vec3 torusMeshVertex(float iu, float iv, float nu, float nv) {
@@ -337,11 +424,11 @@ vec3 torusMeshVertex(float iu, float iv, float nu, float nv) {
     return vec3(rr * cos(u), TORUS_RAD.y * sin(v), rr * sin(u));
 }
 
-// Local-patch closest-triangle query on a closed 48 x 24 oriented torus mesh using udTriangle / closestPointOnTriangle.
+// Local-patch closest-triangle query on a closed 72 x 36 oriented torus mesh (5,184 tris, matching bake_mesh_sdf.py).
 // Returns vec2(signedMeshDist, signDisagreementFlag).
 vec2 meshTorusSigned(vec3 p) {
-    const float NU = 48.0;
-    const float NV = 24.0;
+    const float NU = 72.0;
+    const float NV = 36.0;
     float rXZ = length(p.xz);
     float angU = (rXZ > 1e-6) ? atan(p.z, p.x) : 0.0;
     if (angU < 0.0) angU += TAU;
@@ -403,6 +490,11 @@ float sdHollowCapsuleExact(vec3 p, float halfH, float midR, float cutY, float wa
     return dCenter - 0.5 * wallThick;
 }
 
+float smaxCut(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / max(k, 1e-5);
+    return max(a, b) + h * h * k * 0.25;
+}
+
 float analyticCapsuleWithCutaway(vec3 p) {
     vec3 pc = p - CAPSULE_POS;
     pc.xz = rot2(-0.38) * pc.xz;
@@ -411,8 +503,8 @@ float analyticCapsuleWithCutaway(vec3 p) {
         float angle = mix(0.02, 1.12, clamp(CUTAWAY, 0.0, 1.0));
         float wedge = abs(pc.x) * cos(angle) - pc.z * sin(angle);
         float cutFloor = -0.34 - pc.y;
-        float cutRegion = max(wedge, cutFloor);
-        dc = max(dc, -cutRegion);
+        float cutRegion = smaxCut(wedge, cutFloor, 0.028);
+        dc = smaxCut(dc, -cutRegion, 0.014);
     }
     return dc;
 }
@@ -532,17 +624,31 @@ void material(float id, vec3 p, float footprint, out vec3 albedo, out float roug
         albedo = mix(stone, lines, 0.32 * voxGrid * topMask);
         rough = 0.72;
     } else if (id == MAT_TORUS) {
-        albedo = srgbToLinear(vec3(0.80, 0.37, 0.24));
-        rough = 0.28;
+        float grainFade = 1.0 - smoothstep(0.004, 0.020, footprint);
+        float glazeVar = 0.035 * gradientNoise(p.xz * 14.0 + p.y * 9.0) * grainFade;
+        albedo = srgbToLinear(vec3(0.80, 0.37, 0.24)) * (1.0 + glazeVar);
+        rough = clamp(0.27 - 0.04 * glazeVar, 0.20, 0.36);
     } else {
         vec3 pc = p - CAPSULE_POS;
-        float r = length(pc.xz);
-        float innerMask = 1.0 - smoothstep(CAPSULE_MID_R - 0.01, CAPSULE_MID_R + 0.01, r);
-        vec3 outerCol = srgbToLinear(vec3(0.56, 0.49, 0.34));
-        vec3 innerCol = srgbToLinear(vec3(0.24, 0.22, 0.17));
-        albedo = mix(outerCol, innerCol, innerMask);
-        rough = mix(0.38, 0.62, innerMask);
-        metal = 0.12;
+        pc.xz = rot2(-0.38) * pc.xz;
+        float rShell = (pc.y < -CAPSULE_HALF_H) ? length(pc - vec3(0.0, -CAPSULE_HALF_H, 0.0)) : length(pc.xz);
+        float innerMask = 1.0 - smoothstep(CAPSULE_MID_R - 0.006, CAPSULE_MID_R + 0.006, rShell);
+        float cutFace = 0.0;
+        if (CUTAWAY > 0.01) {
+            float angle = mix(0.02, 1.12, clamp(CUTAWAY, 0.0, 1.0));
+            float wedge = abs(pc.x) * cos(angle) - pc.z * sin(angle);
+            float cutFloor = -0.34 - pc.y;
+            float cutRegion = smaxCut(wedge, cutFloor, 0.028);
+            cutFace = 1.0 - smoothstep(0.002, 0.010, abs(cutRegion));
+        }
+        float grainFade = 1.0 - smoothstep(0.004, 0.022, footprint);
+        float fineGrain = gradientNoise(pc.xz * 26.0 + vec2(pc.y * 18.0)) * grainFade;
+        vec3 outerCol = srgbToLinear(vec3(0.58, 0.50, 0.35)) * (1.0 + 0.045 * fineGrain);
+        vec3 innerCol = srgbToLinear(vec3(0.30, 0.26, 0.20)) * (1.0 + 0.055 * fineGrain);
+        vec3 cutCol = srgbToLinear(vec3(0.74, 0.68, 0.54)) * (1.0 + 0.03 * fineGrain);
+        albedo = mix(mix(outerCol, innerCol, innerMask), cutCol, 0.85 * cutFace);
+        rough = mix(mix(0.38, 0.68, innerMask), 0.54, cutFace);
+        metal = mix(0.08, 0.0, cutFace);
     }
 }
 
@@ -573,7 +679,7 @@ vec3 render(vec2 fragCoord) {
 
     vec3 sky = mix(srgbToLinear(vec3(0.12, 0.15, 0.19)), srgbToLinear(vec3(0.28, 0.36, 0.46)), saturate(0.5 + 0.8 * rd.y));
     vec3 hit = (STEP_MODE >= 0.5)
-        ? raymarchRefined(ro, rd, 0.05, 18.0, 0.75, h, 6)
+        ? raymarchRefined(ro, rd, 0.05, 18.0, 0.75, h, 8)
         : raymarchNaiveSampled(ro, rd, 0.05, 18.0, h);
 
 #if DEBUG_MODE == 4
@@ -636,7 +742,8 @@ vec3 render(vec2 fragCoord) {
         return stageCol * lit5;
     }
     float worldErr = abs(mapAnalytic(p5).x);
-    float errNorm = saturate(worldErr / max(0.35 * h, 1e-4));
+    // Fixed world-space error scale (0.015 units) matching templates/mesh-sdf-baker.glsl.
+    float errNorm = saturate(worldErr / 0.015);
     float thinWarn = (hit.y == MAT_CAPSULE) ? (1.0 - smoothstep(0.6, 1.5, WALL_THICKNESS / h)) : 0.0;
     vec3 base5 = vec3(0.16, 0.18, 0.22) * lit5;
     return clamp(base5 + vec3(0.85 * errNorm, 0.12 * errNorm, 0.78 * thinWarn), 0.0, 1.0);
@@ -668,7 +775,10 @@ vec3 render(vec2 fragCoord) {
     vec3 spec = envBRDFApprox(f0, max(dot(n, v), 0.0), rough)
               * mix(groundFill, skyFill * 1.4, smoothstep(-0.2, 0.4, refl.y)) * ao;
     vec3 bounceDir = normalize(vec3(-sunDir.x, 0.15, -sunDir.z));
-    vec3 bounce = albedo * (1.0 - metal) * vec3(0.24, 0.20, 0.16) * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
+    vec3 bounce = albedo * (1.0 - metal) * vec3(0.26, 0.22, 0.17) * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
+    if (hit.y == MAT_CAPSULE) {
+        bounce += albedo * vec3(0.28, 0.23, 0.16) * (1.0 - ao) * (0.45 + 0.55 * saturate(n.y * 0.5 + 0.5));
+    }
 
 #if DEBUG_MODE == 6
     return vec3(luminance(key), luminance(fill + bounce), luminance(spec));

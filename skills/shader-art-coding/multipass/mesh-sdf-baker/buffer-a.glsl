@@ -1,11 +1,11 @@
-// Buffer A: Bakes a 64 x 64 x 64 3D signed distance field into a 512 x 512 2D Z-slice tile atlas (8 x 8 tiles).
+// Buffer A: Bakes a 128 x 64 x 64 isotropic 3D signed distance field into a 1024 x 512 2D Z-slice tile atlas (8 x 8 tiles).
 // Bind Buffer A to itself on iChannel0 for Shadertoy feedback retention; the offline viewer draws this once
-// into an RGBA16F linearly filtered 512 x 512 texture and re-bakes whenever WALL_THICKNESS or CUTAWAY changes.
+// into an RGBA16F linearly filtered 1024 x 512 texture and re-bakes whenever WALL_THICKNESS or CUTAWAY changes.
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     ivec2 px = ivec2(fragCoord);
     ivec2 size = ivec2(iResolution.xy);
-    if (iFrame > 0 && all(equal(size, ivec2(512, 512)))) {
+    if (iFrame > 0 && all(equal(size, ivec2(1024, 512)))) {
         fragColor = texelFetch(iChannel0, px, 0);
         return;
     }

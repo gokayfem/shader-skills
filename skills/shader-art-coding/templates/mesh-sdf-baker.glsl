@@ -75,6 +75,12 @@ float sdOctahedronMesh(vec3 p, float r) {
     return s * d;
 }
 
+// Smooth maximum for clean slightly-beveled split-shell cutaway edges (avoids C0 trilinear corner collapse).
+float smaxCut(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / max(k, 1e-5);
+    return max(a, b) + h * h * k * 0.25;
+}
+
 // Exact analytic field of the two baked subjects (torus + hollow seed capsule).
 vec2 analyticSubjects(vec3 p) {
     vec3 pt = p - TORUS_POS;
@@ -86,21 +92,29 @@ vec2 analyticSubjects(vec3 p) {
     pc.xz = rot2(-0.38) * pc.xz;
     float dc = sdHollowCapsuleExact(pc, CAPSULE_HALF_H, CAPSULE_MID_R, CAPSULE_CUT_Y, WALL_THICKNESS);
     if (CUTAWAY > 0.01) {
-        // Subtract a front inspection window centered on +Z, stopping above the bottom pole so the base stays intact.
+        // Subtract a front inspection window centered on +Z, stopping smoothly above the intact rounded base pole.
         float angle = mix(0.02, 1.12, clamp(CUTAWAY, 0.0, 1.0));
         float wedge = abs(pc.x) * cos(angle) - pc.z * sin(angle);
         float cutFloor = -0.34 - pc.y;
-        float cutRegion = max(wedge, cutFloor);
-        dc = max(dc, -cutRegion);
+        float cutRegion = smaxCut(wedge, cutFloor, 0.028);
+        dc = smaxCut(dc, -cutRegion, 0.014);
     }
     return (dt < dc) ? vec2(dt, MAT_TORUS) : vec2(dc, MAT_CAPSULE);
 }
 
-// Discrete N^3 trilinearly sampled 3D SDF volume matching a baked float grid over [VOL_MIN, VOL_MAX].
+// Isotropic grid dimensions proportional to [VOL_MIN, VOL_MAX] so X, Y, and Z share the same voxel spacing h.
+vec3 volumeGridDims() {
+    vec3 bSpan = VOL_MAX - VOL_MIN;
+    float minSpan = min(bSpan.x, min(bSpan.y, bSpan.z));
+    float baseN = max(floor(GRID_RES + 0.5), 8.0);
+    return max(floor(baseN * (bSpan / minSpan) + 0.5), vec3(8.0));
+}
+
+// Discrete isotropic trilinearly sampled 3D SDF volume matching a baked float grid over [VOL_MIN, VOL_MAX].
 float sampledSubjectsField(vec3 p) {
     vec3 clamped = clamp(p, VOL_MIN, VOL_MAX);
     float outDist = length(p - clamped);
-    vec3 dims = vec3(max(floor(GRID_RES + 0.5), 8.0));
+    vec3 dims = volumeGridDims();
     vec3 vc = sdfAtlasWorldToVoxel(clamped, VOL_MIN, VOL_MAX, dims);
     vec3 i0 = floor(vc);
     vec3 i1 = min(i0 + 1.0, dims - 1.0);
@@ -126,9 +140,9 @@ float sampledSubjectsField(vec3 p) {
 }
 
 float voxelSpacing() {
-    vec3 span = VOL_MAX - VOL_MIN;
-    float n = max(floor(GRID_RES + 0.5), 8.0);
-    return max(span.x, max(span.y, span.z)) / max(n - 1.0, 1.0);
+    vec3 bSpan = VOL_MAX - VOL_MIN;
+    vec3 spacing = bSpan / max(volumeGridDims() - 1.0, vec3(1.0));
+    return max(spacing.x, max(spacing.y, spacing.z));
 }
 
 vec2 mapStage(vec3 p) {
@@ -219,17 +233,32 @@ void material(float id, vec3 p, float footprint, out vec3 albedo, out float roug
         albedo = mix(stone, lines, 0.32 * voxGrid * topMask);
         rough = 0.72;
     } else if (id == MAT_TORUS) {
-        albedo = srgbToLinear(vec3(0.80, 0.37, 0.24));
-        rough = 0.28;
+        float grainFade = 1.0 - smoothstep(0.004, 0.020, footprint);
+        float glazeVar = 0.035 * gradientNoise(p.xz * 14.0 + p.y * 9.0) * grainFade;
+        albedo = srgbToLinear(vec3(0.80, 0.37, 0.24)) * (1.0 + glazeVar);
+        rough = clamp(0.27 - 0.04 * glazeVar, 0.20, 0.36);
     } else if (id == MAT_CAPSULE) {
         vec3 pc = p - CAPSULE_POS;
-        float r = length(pc.xz);
-        float innerMask = 1.0 - smoothstep(CAPSULE_MID_R - 0.01, CAPSULE_MID_R + 0.01, r);
-        vec3 outerCol = srgbToLinear(vec3(0.56, 0.49, 0.34));
-        vec3 innerCol = srgbToLinear(vec3(0.24, 0.22, 0.17));
-        albedo = mix(outerCol, innerCol, innerMask);
-        rough = mix(0.38, 0.62, innerMask);
-        metal = 0.12;
+        pc.xz = rot2(-0.38) * pc.xz;
+        // True signed shell-centerline radius (spherical below -CAPSULE_HALF_H so the outer base never turns dark).
+        float rShell = (pc.y < -CAPSULE_HALF_H) ? length(pc - vec3(0.0, -CAPSULE_HALF_H, 0.0)) : length(pc.xz);
+        float innerMask = 1.0 - smoothstep(CAPSULE_MID_R - 0.006, CAPSULE_MID_R + 0.006, rShell);
+        float cutFace = 0.0;
+        if (CUTAWAY > 0.01) {
+            float angle = mix(0.02, 1.12, clamp(CUTAWAY, 0.0, 1.0));
+            float wedge = abs(pc.x) * cos(angle) - pc.z * sin(angle);
+            float cutFloor = -0.34 - pc.y;
+            float cutRegion = smaxCut(wedge, cutFloor, 0.028);
+            cutFace = 1.0 - smoothstep(0.002, 0.010, abs(cutRegion));
+        }
+        float grainFade = 1.0 - smoothstep(0.004, 0.022, footprint);
+        float fineGrain = gradientNoise(pc.xz * 26.0 + vec2(pc.y * 18.0)) * grainFade;
+        vec3 outerCol = srgbToLinear(vec3(0.58, 0.50, 0.35)) * (1.0 + 0.045 * fineGrain);
+        vec3 innerCol = srgbToLinear(vec3(0.30, 0.26, 0.20)) * (1.0 + 0.055 * fineGrain);
+        vec3 cutCol = srgbToLinear(vec3(0.74, 0.68, 0.54)) * (1.0 + 0.03 * fineGrain);
+        albedo = mix(mix(outerCol, innerCol, innerMask), cutCol, 0.85 * cutFace);
+        rough = mix(mix(0.38, 0.68, innerMask), 0.54, cutFace);
+        metal = mix(0.08, 0.0, cutFace);
     } else {
         albedo = srgbToLinear(vec3(0.24, 0.62, 0.66));
         rough = 0.22;
@@ -266,7 +295,7 @@ vec3 render(vec2 fragCoord) {
 
     vec3 sky = mix(srgbToLinear(vec3(0.12, 0.15, 0.19)), srgbToLinear(vec3(0.28, 0.36, 0.46)), saturate(0.5 + 0.8 * rd.y));
     vec3 hit = (STEP_MODE >= 0.5)
-        ? raymarchRefined(ro, rd, 0.05, 18.0, 0.75, h, 6)
+        ? raymarchRefined(ro, rd, 0.05, 18.0, 0.75, h, 8)
         : raymarchNaiveSampled(ro, rd, 0.05, 18.0, h);
 
 #if DEBUG_MODE == 4
@@ -331,7 +360,8 @@ vec3 render(vec2 fragCoord) {
         return stageCol * lit5;
     }
     float worldErr = abs(mapAnalytic(p5).x);
-    float errNorm = saturate(worldErr / max(0.35 * h, 1e-4));
+    // Fixed world-space error scale (0.015 units) so 32^3 -> 64^3 -> 128^3 shows true monotonic world-error decay.
+    float errNorm = saturate(worldErr / 0.015);
     float thinWarn = (hit.y == MAT_CAPSULE) ? (1.0 - smoothstep(0.6, 1.5, WALL_THICKNESS / max(h, 1e-4))) : 0.0;
     vec3 base5 = vec3(0.16, 0.18, 0.22) * lit5;
     return clamp(base5 + vec3(0.85 * errNorm, 0.12 * errNorm, 0.78 * thinWarn), 0.0, 1.0);
@@ -363,7 +393,11 @@ vec3 render(vec2 fragCoord) {
     vec3 spec = envBRDFApprox(f0, max(dot(n, v), 0.0), rough)
               * mix(groundFill, skyFill * 1.4, smoothstep(-0.2, 0.4, refl.y)) * ao;
     vec3 bounceDir = normalize(vec3(-sunDir.x, 0.15, -sunDir.z));
-    vec3 bounce = albedo * (1.0 - metal) * vec3(0.24, 0.20, 0.16) * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
+    vec3 bounce = albedo * (1.0 - metal) * vec3(0.26, 0.22, 0.17) * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
+    if (hit.y == MAT_CAPSULE) {
+        // Warm internal inter-reflection inside the concave hollow seed-capsule cavity.
+        bounce += albedo * vec3(0.28, 0.23, 0.16) * (1.0 - ao) * (0.45 + 0.55 * saturate(n.y * 0.5 + 0.5));
+    }
 
 #if DEBUG_MODE == 6
     return vec3(luminance(key), luminance(fill + bounce), luminance(spec));

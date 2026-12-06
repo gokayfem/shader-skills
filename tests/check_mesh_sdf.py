@@ -343,8 +343,8 @@ def _benchmark_gpu_viewer(require_gpu: bool) -> dict | None:
             }
             const resolvedMissed = countMissed(0.080, 1);
             const thinMissed = countMissed(0.015, 1);
-            const marginalNaiveMissed = countMissed(0.042, 0);
-            const marginalRefinedMissed = countMissed(0.042, 1);
+            const marginalNaiveMissed = countMissed(0.026, 0);
+            const marginalRefinedMissed = countMissed(0.026, 1);
             return { resolvedMissed, thinMissed, marginalNaiveMissed, marginalRefinedMissed };
         }""")
         assert vol_diag["thinMissed"] > vol_diag["resolvedMissed"], vol_diag

@@ -65,7 +65,7 @@ const knobs={
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
     'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
-    'mesh-sdf-baker':[['GRID_RES','Grid resolution',16,96,64,4],['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['STEP_MODE','Refined stepping',0,1,1,1],['CUTAWAY','Shell cutaway',0,1,0.35,0.05],['CAMERA_AZIMUTH','Camera orbit',0,6.28,0.46,0.02],['CAMERA_ELEV','Camera elevation',0.15,1.25,0.38,0.02],['LIGHT_ANGLE','Light azimuth',0,6.28,0.78,0.02]],
+    'mesh-sdf-baker':[['GRID_RES','Grid resolution',16,128,64,4],['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['STEP_MODE','Refined stepping',0,1,1,1],['CUTAWAY','Shell cutaway',0,1,0.35,0.05],['CAMERA_AZIMUTH','Camera orbit',0,6.28,0.46,0.02],['CAMERA_ELEV','Camera elevation',0.15,1.25,0.38,0.02],['LIGHT_ANGLE','Light azimuth',0,6.28,0.78,0.02]],
     'mesh-sdf-volume':[['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['STEP_MODE','Refined stepping',0,1,1,1],['CUTAWAY','Shell cutaway',0,1,0.35,0.05],['CAMERA_AZIMUTH','Camera orbit',0,6.28,0.46,0.02],['CAMERA_ELEV','Camera elevation',0.15,1.25,0.38,0.02],['LIGHT_ANGLE','Light azimuth',0,6.28,0.78,0.02]],
     'jfa-2d-slice':[['SLICE_Z','Slice Z',-0.12,0.12,0.0,0.01],['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['CUTAWAY','Lip cutaway',0,1,0.0,0.05]]
 };
@@ -196,7 +196,7 @@ function load() {
     element('error').textContent='';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
         scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':
-        scene.kind==='sdf-volume'?'64³ mesh SDF is baked into a 512 × 512 RGBA16F Z-slice atlas; adjust wall thickness or stepping to inspect thin-wall errors.':
+        scene.kind==='sdf-volume'?'128 × 64 × 64 isotropic mesh SDF is baked into a 1024 × 512 RGBA16F Z-slice atlas; adjust wall thickness or stepping to inspect thin-wall errors.':
         scene.kind==='jfa'?'2D Jump Flooding (JFA+1) runs 10 nearest-seed passes on a 256 × 256 RGBA32F slice; compare left (JFA) vs right (exact).':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
@@ -212,7 +212,7 @@ function load() {
             targets.push(target(20,4),target(20,4));
             solveRoom();
         } else if(scene.kind==='sdf-volume'){
-            targets.push(target(512,512));
+            targets.push(target(1024,512));
             bakeSdfVolume();
         } else if(scene.kind==='jfa'){
             targets.push(target(256,256,true),target(256,256,true));
