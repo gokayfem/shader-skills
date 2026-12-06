@@ -190,7 +190,7 @@ function load() {
     controls(); image=link(displaySource());
     if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
         if(!gl.getExtension('EXT_color_buffer_float')) throw Error('This study requires floating-point render targets.');
-        buffer=link(scene.buffer,scene.kind==='transfer');
+        buffer=link(scene.buffer,scene.kind==='transfer' || scene.kind==='leaf-transfer');
         if(scene.kind==='transfer') {
             targets.push(target(canvas.width,canvas.height,true));refreshTransfer();
         } else if(scene.kind==='radiosity'){

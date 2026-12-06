@@ -66,8 +66,8 @@ def benchmark_webgl_viewer(use_metal: bool = False, width: int = 800) -> dict:
             let finite = true, frontSum = 0, backSum = 0;
             const half = (t.h / 2) * t.w * 4;
             for (let i = 0; i < px.length; i += 4) {
-                if (!Number.isFinite(px[i]) || !Number.isFinite(px[i+1]) || !Number.isFinite(px[i+2])) finite = false;
-                const mag = Math.abs(px[i]) + Math.abs(px[i+1]) + Math.abs(px[i+2]);
+                if (!Number.isFinite(px[i]) || !Number.isFinite(px[i+1]) || !Number.isFinite(px[i+2]) || !Number.isFinite(px[i+3])) finite = false;
+                const mag = Math.abs(px[i]) + Math.abs(px[i+1]) + Math.abs(px[i+2]) + Math.abs(px[i+3]);
                 if (i < half) frontSum += mag; else backSum += mag;
             }
             return {
@@ -99,11 +99,14 @@ def benchmark_webgl_viewer(use_metal: bool = False, width: int = 800) -> dict:
                 parameters.LAMP_POWER = 2.2;
                 parameters.CAMERA_ARC = 0.72;
                 parameters.SH_WINDOW = 1.0;
-                // Warm up 2 frames
-                show(); show();
-                const samples = [];
+                // Warm up 6 frames and sync GPU clocks/pipeline before timing
                 const probe = new Uint8Array(4);
-                for (let i = 0; i < 5; i++) {
+                for (let w = 0; w < 6; w++) {
+                    show();
+                    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, probe);
+                }
+                const samples = [];
+                for (let i = 0; i < 7; i++) {
                     const t0 = performance.now();
                     show();
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, probe);
@@ -114,7 +117,7 @@ def benchmark_webgl_viewer(use_metal: bool = False, width: int = 800) -> dict:
                 gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
                 let s = 0;
                 for (let i = 0; i < px.length; i += 4) s += px[i] + px[i+1] + px[i+2];
-                return {medianMs: +samples[2].toFixed(2), meanRGB: +(s / (3 * canvas.width * canvas.height)).toFixed(2)};
+                return {medianMs: +samples[3].toFixed(2), meanRGB: +(s / (3 * canvas.width * canvas.height)).toFixed(2)};
             }""")
             timings[label] = res["medianMs"]
             means[label] = res["meanRGB"]

@@ -1,5 +1,5 @@
-// Relightable transfer for a curled botanical leaf with self-shadowing, chlorophyll green crease bounce,
-// and thin-leaf front/back translucent transmission.
+// Relightable transfer for a curled botanical leaf with rolled margins, 3-tier sculpted venation,
+// self-shadowing, chlorophyll green crease bounce, and thin-leaf front/back translucent transmission.
 // @render time=1.2
 // @variant DEBUG_MODE=1
 // @variant DEBUG_MODE=2
@@ -11,6 +11,9 @@
 // ---- shader-skills library: common ----
 const float PI  = 3.14159265358979;
 const float TAU = 6.28318530717959;
+// Squared length.
+float dot2(vec2 v) { return dot(v, v); }
+float dot2(vec3 v) { return dot(v, v); }
 
 // ---- shader-skills library: hash ----
 // PCG-style 1D integer hash.
@@ -40,6 +43,11 @@ vec4 uintToUnit(uvec4 h) { return vec4(h >> 8u) * (1.0 / 16777216.0); }
 float hash12(vec2 p) {
     uvec2 q = uvec2(ivec2(floor(p)));
     return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
+}
+// Random vec2 in [0,1)^2 for an integer-valued 2D input.
+vec2 hash22(vec2 p) {
+    ivec2 q = ivec2(floor(p));
+    return uintToUnit(pcg3d(uvec3(q.x, q.y, 0x2545u))).xy;
 }
 // Random vec3 in [0,1)^3 for an integer-valued 3D input.
 vec3 hash33(vec3 p) { return uintToUnit(pcg3d(uvec3(ivec3(floor(p))))); }
@@ -128,6 +136,29 @@ vec4 gradientNoiseD(vec3 p) {
                           kz + kyz * u.y + kzx * u.x + kxyz * u.x * u.y);
     return vec4(value, grad);
 }
+// Exact distance to Voronoi cell borders, found in two passes: nearest point, then nearest bisector. Returns vec3(borderDistance, vectorToNearestPoint). Unlike F2-F1, the border distance is a true distance, so lines have constant width.
+vec3 voronoiBorder(vec2 p, float jitter) {
+    vec2 ip = floor(p), fp = fract(p);
+    vec2 mg = vec2(0.0), mr = vec2(0.0);
+    float md = 8.0;
+    for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j));
+        vec2 r = g + jitter * hash22(ip + g) - fp;
+        float d = dot(r, r);
+        if (d < md) { md = d; mr = r; mg = g; }
+    }
+    md = 8.0;
+    for (int j = -2; j <= 2; j++)
+    for (int i = -2; i <= 2; i++) {
+        vec2 g = mg + vec2(float(i), float(j));
+        vec2 r = g + jitter * hash22(ip + g) - fp;
+        if (dot2(mr - r) > 1e-5) {
+            md = min(md, dot(0.5 * (mr + r), normalize(r - mr)));
+        }
+    }
+    return vec3(md, mr);
+}
 
 // ---- shader-skills library: sdf3d ----
 // Capsule: segment a-b swept by radius r.
@@ -181,7 +212,7 @@ const float LAMP_POWER = 2.2;
 const float CAMERA_ARC = 0.72;
 const float SH_WINDOW = 1.0;
 
-// ---- Canonical curled-leaf geometry & optics (shared contract) ----
+// ---- Canonical curled-leaf geometry & optics (Detailing Loop 03 shared contract) ----
 
 float leafXMid(float u) {
     return 0.035 * sin(u * PI * 1.25 - 0.25);
@@ -206,12 +237,15 @@ float leafYFold(float lx, float u, float v) {
     const float rc = 0.048;
     float curl = leafCurlFactor(u);
     float ax = abs(lx);
-    float crease = 0.95 * (sqrt(lx * lx + rc * rc) - rc);
-    float involute = 0.28 * pow(max(ax / 0.48, 1e-6), 2.6);
+    float q = abs(v);
+    float roll = smoothstep(0.74, 1.0, q);
+    float crease = 0.98 * (sqrt(lx * lx + rc * rc) - rc);
+    float involute = 0.34 * pow(max(ax / 0.48, 1e-6), 2.7);
     float asym = 0.045 * (lx / 0.48) * smoothstep(0.0, 0.35, ax);
+    float rimRoll = 0.042 * roll * roll * (1.0 - 0.35 * roll);
     float sgn = lx >= 0.0 ? 1.0 : -1.0;
-    float wave = 0.016 * sin(u * 13.0 + 0.7 * sgn) * v * v;
-    return curl * (crease + involute + asym) + wave;
+    float wave = 0.018 * sin(u * 13.0 + 0.7 * sgn) * v * v;
+    return curl * (crease + involute + asym + rimRoll) + wave;
 }
 
 float leafSheetY(vec2 xz, out float u, out float v, out bool inside) {
@@ -237,40 +271,110 @@ vec3 leafNormal(float u, float v) {
     return n * inversesqrt(max(dot(n, n), 1e-10));
 }
 
-float leafVeinField(float u, float v, out float midrib) {
+// Fast venation & optics for indirect bounce rays and GPU baker (no Voronoi cell loops)
+void leafOpticsBounce(float u, float v, out vec3 rhoFront, out vec3 rhoBack, out vec3 tau) {
     float w = leafHalfWidth(u);
     float lx = v * w;
     float q = abs(v);
-    float midW = mix(0.030, 0.006, pow(clamp(u, 0.0, 1.0), 0.85));
-    midrib = exp(-(lx * lx) / max(midW * midW, 1e-7)) * smoothstep(-0.01, 0.04, u) * (1.0 - smoothstep(0.94, 1.01, u));
     float sgnV = v >= 0.0 ? 1.0 : -1.0;
-    float archPhase = u * 11.0 - 0.85 * pow(max(q, 1e-5), 1.35) - 0.14 * sgnV;
+    float bladeEnv = smoothstep(0.02, 0.11, u) * (1.0 - smoothstep(0.89, 0.99, u));
+    float midW = mix(0.032, 0.0065, pow(clamp(u, 0.0, 1.0), 0.85));
+    float midrib = exp(-(lx * lx) / max(midW * midW, 1e-7)) * smoothstep(-0.01, 0.04, u) * (1.0 - smoothstep(0.94, 1.01, u));
+    float archPhase = u * 11.0 - 0.92 * pow(max(q, 1e-5), 1.32) - 0.14 * sgnV;
     float secDist = abs(fract(archPhase) - 0.5);
-    float secW = mix(0.055, 0.032, q);
+    float secW = mix(0.056, 0.024, q);
     float secVein = exp(-(secDist * secDist) / max(secW * secW, 1e-7))
-        * smoothstep(0.05, 0.14, u) * (1.0 - smoothstep(0.86, 1.0, u))
-        * smoothstep(0.04, 0.14, q) * (1.0 - smoothstep(0.84, 1.0, q));
-    return clamp(max(midrib, 0.65 * secVein), 0.0, 1.0);
+        * bladeEnv * smoothstep(0.03, 0.12, q) * (1.0 - smoothstep(0.84, 0.97, q));
+    float rimBead = exp(-pow((1.0 - q) / 0.072, 2.0)) * smoothstep(0.01, 0.08, u) * (1.0 - smoothstep(0.94, 1.0, u));
+    float veinMask = clamp(max(midrib, 0.68 * secVein), 0.0, 1.0);
+    float veinOpt = clamp(midrib * 1.15 + secVein * 0.68 + rimBead * 0.32, 0.0, 1.45);
+    float marginShade = 1.0 - 0.12 * smoothstep(0.62, 0.96, q);
+    float mottle = 0.965 + 0.035 * sin(u * 23.0 + v * 17.0) * cos(u * 13.0 - v * 19.0);
+    float tint = marginShade * mottle;
+    vec3 fBase = mix(vec3(0.088, 0.39, 0.044), vec3(0.22, 0.45, 0.082), veinMask);
+    rhoFront = mix(fBase, vec3(0.15, 0.41, 0.062), 0.32 * rimBead) * tint;
+    vec3 bBase = mix(vec3(0.15, 0.39, 0.105), vec3(0.25, 0.46, 0.135), veinMask);
+    rhoBack = mix(bBase, vec3(0.19, 0.41, 0.095), 0.28 * rimBead) * tint;
+    tau = leafBeerTransmittance(vec3(0.17, 0.44, 0.042), vec3(2.1, 1.55, 2.7), veinOpt);
 }
 
-void leafOptics(float u, float v, out vec3 rhoFront, out vec3 rhoBack, out vec3 tau, out float veinMask, out float midrib) {
+// Smooth macro/meso vein + C-infinity bullate pillow + rolled rim height (zero Voronoi; cheap to differentiate)
+float leafMacroRelief(float u, float v, bool isFront, out float midrib, out float secVein, out float loopVein, out float rimBead) {
+    float w = leafHalfWidth(u);
+    float lx = v * w;
     float q = abs(v);
-    veinMask = leafVeinField(u, v, midrib);
-    float marginShade = 1.0 - 0.14 * smoothstep(0.68, 1.0, q);
-    float mottle = 0.96 + 0.04 * sin(u * 23.0 + v * 17.0) * cos(u * 13.0 - v * 19.0);
-    float micro = 0.975 + 0.025 * gradientNoise(vec2(u * 22.0, v * 14.0));
+    float sgnV = v >= 0.0 ? 1.0 : -1.0;
+    float bladeEnv = smoothstep(0.02, 0.11, u) * (1.0 - smoothstep(0.89, 0.99, u));
+
+    float midW = mix(0.032, 0.0065, pow(clamp(u, 0.0, 1.0), 0.85));
+    midrib = exp(-(lx * lx) / max(midW * midW, 1e-7)) * smoothstep(-0.01, 0.04, u) * (1.0 - smoothstep(0.94, 1.01, u));
+    float dGroove = abs(lx) - midW * 1.18;
+    float midGroove = exp(-(dGroove * dGroove) / max(0.30 * midW * midW, 1e-7)) * bladeEnv;
+
+    float archPhase = u * 11.0 - 0.92 * pow(max(q, 1e-5), 1.32) - 0.14 * sgnV;
+    float fPhase = fract(archPhase);
+    float secDist = abs(fPhase - 0.5);
+    float secW = mix(0.056, 0.024, q);
+    float secEnv = bladeEnv * smoothstep(0.03, 0.12, q) * (1.0 - smoothstep(0.84, 0.97, q));
+    secVein = exp(-(secDist * secDist) / max(secW * secW, 1e-7)) * secEnv;
+    float loopDist = abs(q - 0.86 - 0.018 * sin(archPhase * TAU));
+    loopVein = exp(-(loopDist * loopDist) / 0.00075) * bladeEnv * 0.24;
+    float pillow = (0.5 + 0.5 * cos(fPhase * TAU)) * secEnv;
+
+    rimBead = exp(-pow((1.0 - q) / 0.072, 2.0)) * smoothstep(0.01, 0.08, u) * (1.0 - smoothstep(0.94, 1.0, u));
+    float rimTuck = exp(-pow((q - 0.885) / 0.042, 2.0)) * bladeEnv;
+
+    float hFront = 0.013 * midrib - 0.0065 * midGroove + 0.0045 * pillow - 0.0040 * secVein - 0.0012 * loopVein
+        + 0.0125 * rimBead - 0.0030 * rimTuck;
+    float hBack = 0.022 * midrib + 0.0075 * secVein + 0.0020 * loopVein - 0.0020 * pillow + 0.010 * rimBead;
+    return isFront ? hFront : hBack;
+}
+
+// Primary-hit 3-tier botanical optics + single-pass Voronoi tertiary/areole gradient (1 Voronoi call per tier)
+void leafOpticsPrimary(
+    float u, float v, bool isFront,
+    out vec3 rhoFront, out vec3 rhoBack, out vec3 tau, out float veinMask, out float rimMask, out float hMacro, out vec2 areoleGrad
+) {
+    float midrib, secVein, loopVein, rimBead;
+    hMacro = leafMacroRelief(u, v, isFront, midrib, secVein, loopVein, rimBead);
+    float q = abs(v);
+    float bladeEnv = smoothstep(0.02, 0.11, u) * (1.0 - smoothstep(0.89, 0.99, u));
+    float tertEnv = bladeEnv * smoothstep(0.05, 0.16, q) * (1.0 - smoothstep(0.86, 0.98, q));
+
+    // Single voronoiBorder call per tier returns both edge distance (.x) and cell center vector (.yz)
+    vec3 c1 = voronoiBorder(vec2(u * 26.0, v * 15.0 + 0.35 * sin(u * 9.0)), 0.85);
+    vec3 c2 = voronoiBorder(vec2(u * 52.0 + 3.7, v * 30.0 - 2.1), 0.80);
+    float tertVein = (1.0 - smoothstep(0.0, 0.095, c1.x)) * tertEnv;
+    float areoleVein = (1.0 - smoothstep(0.0, 0.085, c2.x)) * tertEnv * 0.38;
+    // Analytic micro-dome tilt directly from cell vector c1.yz (zero extra Voronoi calls!)
+    areoleGrad = c1.yz * (smoothstep(0.02, 0.25, c1.x) * (1.0 - smoothstep(0.30, 0.70, c1.x)) * tertEnv * (isFront ? 0.085 : -0.04));
+
+    veinMask = clamp(max(midrib, max(0.68 * secVein, loopVein)), 0.0, 1.0);
+    rimMask = rimBead;
+    float veinOpt = clamp(midrib * 1.15 + secVein * 0.68 + loopVein * 0.38 + tertVein * 0.30 + areoleVein * 0.16 + rimBead * 0.32, 0.0, 1.45);
+
+    float marginShade = 1.0 - 0.12 * smoothstep(0.62, 0.96, q);
+    float mottle = 0.965 + 0.035 * sin(u * 23.0 + v * 17.0) * cos(u * 13.0 - v * 19.0);
+    float micro = 0.975 + 0.025 * gradientNoise(vec2(u * 24.0, v * 16.0));
     float tint = marginShade * mottle * micro;
-    rhoFront = mix(vec3(0.095, 0.36, 0.048), vec3(0.22, 0.42, 0.085), veinMask) * tint;
-    rhoBack = mix(vec3(0.16, 0.38, 0.11), vec3(0.26, 0.45, 0.14), veinMask) * tint;
-    tau = leafBeerTransmittance(vec3(0.16, 0.42, 0.045), vec3(1.6, 1.2, 2.2), veinMask);
+
+    vec3 fBase = mix(vec3(0.088, 0.39, 0.044), vec3(0.22, 0.45, 0.082), veinMask);
+    fBase = mix(fBase, vec3(0.15, 0.41, 0.062), 0.32 * rimBead);
+    rhoFront = fBase * tint;
+
+    vec3 bBase = mix(vec3(0.15, 0.39, 0.105), vec3(0.25, 0.46, 0.135), veinMask);
+    bBase = mix(bBase, vec3(0.19, 0.41, 0.095), 0.28 * rimBead);
+    rhoBack = bBase * tint;
+
+    tau = leafBeerTransmittance(vec3(0.17, 0.44, 0.042), vec3(2.1, 1.55, 2.7), veinOpt);
 }
 
 // ---- Exact AABB-bounded ray-sheet intersection + bisection ----
 
 vec2 leafAABB(vec3 ro, vec3 rd) {
     vec3 inv = 1.0 / (rd + vec3(lessThan(abs(rd), vec3(1e-7))) * 1e-7);
-    vec3 t0 = (vec3(-0.55, -0.18, -0.81) - ro) * inv;
-    vec3 t1 = (vec3(0.58, 0.82, 0.81) - ro) * inv;
+    vec3 t0 = (vec3(-0.56, -0.18, -0.81) - ro) * inv;
+    vec3 t1 = (vec3(0.59, 0.92, 0.81) - ro) * inv;
     vec3 tsm = min(t0, t1);
     vec3 tbg = max(t0, t1);
     return vec2(max(max(tsm.x, tsm.y), tsm.z), min(min(tbg.x, tbg.y), tbg.z));
@@ -370,6 +474,16 @@ void leafTangentBasis(vec3 n, out vec3 t, out vec3 b) {
     b = cross(n, t);
 }
 
+// Compute surface tangents along leaf UV for physically oriented vein/rim bump mapping
+void leafUVFrame(float u, float v, out vec3 tU, out vec3 tV, out vec3 nFront) {
+    const float e = 1e-3;
+    vec3 du = leafPos(min(u + e, 1.0), v) - leafPos(max(u - e, 0.0), v);
+    vec3 dv = leafPos(u, min(v + e, 1.0)) - leafPos(u, max(v - e, -1.0));
+    tU = normalize(du);
+    nFront = normalize(cross(du, dv));
+    tV = normalize(cross(nFront, tU));
+}
+
 // Stratified 24-ray cosine-hemisphere directly integrated physical transport
 void leafReferenceTransport(
     vec3 p, vec3 nFront, vec3 rhoFront, vec3 rhoBack, vec3 tau, bool isFront, vec3 lDir, float seed,
@@ -388,7 +502,7 @@ void leafReferenceTransport(
     vec3 transF = tau * eB0;
     vec3 transB = tau * eF0;
 
-    // Stratified cosine-weighted hemisphere integration (6 rings x 4 azimuths = 24 rays)
+    // Stratified 24-ray cosine-weighted hemisphere integration across the fold
     vec3 tF, bF;
     leafTangentBasis(nFront, tF, bF);
     float ang = TAU * seed;
@@ -410,8 +524,7 @@ void leafReferenceTransport(
             vec3 ph = p + nFront * 0.011 + rdH * th;
             vec3 nh = leafNormal(uh, vh);
             vec3 rfH, rbH, tauH;
-            float vmH, mrH;
-            leafOptics(uh, vh, rfH, rbH, tauH, vmH, mrH);
+            leafOpticsBounce(uh, vh, rfH, rbH, tauH);
             float hNdlF = max(dot(nh, lDir), 0.0);
             float hNdlB = max(dot(-nh, lDir), 0.0);
             float hVisF = hNdlF > 1e-4 ? leafVisibility(ph, nh, lDir, 20) : 0.0;
@@ -419,7 +532,8 @@ void leafReferenceTransport(
             vec3 bOut = hFront
                 ? (rfH * (hNdlF * hVisF) + tauH * (hNdlB * hVisB))
                 : (rbH * (hNdlB * hVisB) + tauH * (hNdlF * hVisF));
-            eBounceF += bOut * 1.16;
+            // 2nd+3rd bounce Neumann series in deep chlorophyll fold (~1.20)
+            eBounceF += bOut * 1.20;
         }
     }
     eBounceF /= float(N_HEMI);
@@ -431,10 +545,10 @@ void leafReferenceTransport(
 }
 
 // GPU procedural baker for curled-leaf directional irradiance transfer (512 x 64 RGBA16F).
-// Each texel integrates direct self-shadowing + opposite-lobe chlorophyll green interreflection across
-// 48 Fibonacci-sphere light directions, projecting arriving front (side=0) and back (side=1) RGB irradiance
-// onto real Spherical Harmonics basis index shIdx in 0..15. Separating smooth arriving irradiance from exact
-// procedural venation/transmittance preserves sharp veins at full pixel resolution.
+// Packs colored indirect crease-bounce irradiance in .rgb and scalar direct self-shadowed irradiance in .a
+// across real Spherical Harmonics basis index shIdx in 0..15 for front (side=0) and back (side=1).
+// Storing direct-shadow and colored bounce in separate channels prevents direct-shadow Gibbs negative lobes
+// from cancelling chlorophyll-green indirect bounce deep inside the shadowed fold under grazing light.
 
 float evalSHBasisIndex(vec3 d, int idx) {
     vec4 b0, b1, b3a;
@@ -452,7 +566,7 @@ float evalSHBasisIndex(vec3 d, int idx) {
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     ivec2 px = ivec2(fragCoord);
     if (px.x >= 512 || px.y >= 64) {
-        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        fragColor = vec4(0.0, 0.0, 0.0, 0.0);
         return;
     }
     int shIdx = px.x / 32;
@@ -466,8 +580,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 nFront = leafNormal(u, v);
     vec3 nBack = -nFront;
 
-    // Pre-trace 12 stratified cosine-weighted hemisphere bounce hits on the front crease ONCE per texel
-    const int N_BOUNCE = 12;
+    // Pre-trace 16 deterministic stratified cosine-weighted hemisphere bounce hits on the front crease ONCE per texel.
+    // Smooth shared orientation avoids per-texel MC blotchiness in the baked SH atlas.
+    const int N_BOUNCE = 16;
     const float GOLDEN = 2.39996323;
     vec3 hitPos[N_BOUNCE];
     vec3 hitNorm[N_BOUNCE];
@@ -480,25 +595,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (side == 0) {
         vec3 tF, bF;
         leafTangentBasis(nFront, tF, bF);
-        float seed = hash12(vec2(float(iu) + 3.1, float(iv) + 7.7));
-        float ang = TAU * seed;
-        float ca = cos(ang), sa = sin(ang);
-        vec3 tr = tF * ca + bF * sa;
-        vec3 br = -tF * sa + bF * ca;
-
         for (int i = 0; i < N_BOUNCE; i++) {
             float u1 = (float(i) + 0.5) / float(N_BOUNCE);
-            float phiH = float(i) * GOLDEN;
+            float phiH = float(i) * GOLDEN + 0.37;
             float r = sqrt(u1);
-            vec3 rdH = tr * (r * cos(phiH)) + br * (r * sin(phiH)) + nFront * sqrt(max(1.0 - u1, 0.0));
+            vec3 rdH = tF * (r * cos(phiH)) + bF * (r * sin(phiH)) + nFront * sqrt(max(1.0 - u1, 0.0));
             float th, uh, vh;
             bool hFront;
-            if (intersectLeaf(p + nFront * 0.011, rdH, 0.012, 22, th, uh, vh, hFront)) {
+            if (intersectLeaf(p + nFront * 0.011, rdH, 0.012, 24, th, uh, vh, hFront)) {
                 vec3 ph = p + nFront * 0.011 + rdH * th;
                 vec3 nh = leafNormal(uh, vh);
                 vec3 rfH, rbH, tauH;
-                float vmH, mrH;
-                leafOptics(uh, vh, rfH, rbH, tauH, vmH, mrH);
+                leafOpticsBounce(uh, vh, rfH, rbH, tauH);
                 hitPos[nHits] = ph;
                 hitNorm[nHits] = nh;
                 hitRhoF[nHits] = rfH;
@@ -510,9 +618,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
     }
 
-    // Integrate spherical arriving irradiance over 48 Fibonacci-sphere light directions
-    const int N_LIGHTS = 48;
-    vec3 coeff = vec3(0.0);
+    // Integrate spherical direct-shadow (.a) and colored bounce (.rgb) over 64 Fibonacci-sphere light directions
+    const int N_LIGHTS = 64;
+    vec4 coeff = vec4(0.0);
     float dOmega = (4.0 * PI) / float(N_LIGHTS);
 
     for (int m = 0; m < N_LIGHTS; m++) {
@@ -522,11 +630,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         float ph = GOLDEN * fm;
         vec3 lDir = vec3(rr * cos(ph), zy, rr * sin(ph));
 
-        vec3 irrad;
+        float dirIrrad = 0.0;
+        vec3 bounceIrrad = vec3(0.0);
         if (side == 0) {
             float ndlF = max(dot(nFront, lDir), 0.0);
-            float visF = ndlF > 1e-4 ? leafVisibility(p, nFront, lDir, 22) : 0.0;
-            vec3 eBounceF = vec3(0.0);
+            float visF = ndlF > 1e-4 ? leafVisibility(p, nFront, lDir, 24) : 0.0;
+            dirIrrad = ndlF * visF;
             for (int h = 0; h < N_BOUNCE; h++) {
                 if (h >= nHits) break;
                 vec3 nh = hitNorm[h];
@@ -537,18 +646,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 vec3 bOut = hitFrontFlag[h] == 1
                     ? (hitRhoF[h] * (hNdlF * hVisF) + hitTau[h] * (hNdlB * hVisB))
                     : (hitRhoB[h] * (hNdlB * hVisB) + hitTau[h] * (hNdlF * hVisF));
-                eBounceF += bOut * 1.16;
+                bounceIrrad += bOut * 1.20;
             }
-            eBounceF /= float(N_BOUNCE);
-            irrad = vec3(ndlF * visF) + eBounceF;
+            bounceIrrad /= float(N_BOUNCE);
         } else {
             float ndlB = max(dot(nBack, lDir), 0.0);
-            float visB = ndlB > 1e-4 ? leafVisibility(p, nBack, lDir, 22) : 0.0;
-            irrad = vec3(ndlB * visB);
+            float visB = ndlB > 1e-4 ? leafVisibility(p, nBack, lDir, 24) : 0.0;
+            dirIrrad = ndlB * visB;
         }
 
-        coeff += irrad * (evalSHBasisIndex(lDir, shIdx) * dOmega);
+        float wY = evalSHBasisIndex(lDir, shIdx) * dOmega;
+        coeff += vec4(bounceIrrad, dirIrrad) * wY;
     }
 
-    fragColor = vec4(coeff, 1.0);
+    fragColor = coeff;
 }

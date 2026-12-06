@@ -138,8 +138,8 @@ def main():
             let finite = true, front = 0, back = 0;
             const half = (t.h / 2) * t.w * 4;
             for (let i = 0; i < rgb.length; i += 4) {
-                if (!Number.isFinite(rgb[i]) || !Number.isFinite(rgb[i+1]) || !Number.isFinite(rgb[i+2])) finite = false;
-                const v = Math.abs(rgb[i]) + Math.abs(rgb[i+1]) + Math.abs(rgb[i+2]);
+                if (!Number.isFinite(rgb[i]) || !Number.isFinite(rgb[i+1]) || !Number.isFinite(rgb[i+2]) || !Number.isFinite(rgb[i+3])) finite = false;
+                const v = Math.abs(rgb[i]) + Math.abs(rgb[i+1]) + Math.abs(rgb[i+2]) + Math.abs(rgb[i+3]);
                 if (i < half) front += v; else back += v;
             }
             return {w: t.w, h: t.h, finite, front: front > 1, back: back > 1};

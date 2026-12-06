@@ -59,12 +59,15 @@ def leaf_y_fold(lx: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     rc = 0.048
     curl = leaf_curl_factor(u)
     ax = np.abs(lx)
-    crease = 0.95 * (np.sqrt(lx * lx + rc * rc) - rc)
-    involute = 0.28 * np.power(ax / 0.48, 2.6)
+    q = np.abs(v)
+    roll = smoothstep(0.74, 1.0, q)
+    crease = 0.98 * (np.sqrt(lx * lx + rc * rc) - rc)
+    involute = 0.34 * np.power(np.maximum(ax / 0.48, 1e-6), 2.7)
     asym = 0.045 * (lx / 0.48) * smoothstep(0.0, 0.35, ax)
+    rim_roll = 0.042 * roll * roll * (1.0 - 0.35 * roll)
     sgn = np.where(lx >= 0.0, 1.0, -1.0)
-    wave = 0.016 * np.sin(u * 13.0 + 0.7 * sgn) * (v * v)
-    return curl * (crease + involute + asym) + wave
+    wave = 0.018 * np.sin(u * 13.0 + 0.7 * sgn) * (v * v)
+    return curl * (crease + involute + asym + rim_roll) + wave
 
 
 def leaf_surface_height_xz(x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -79,52 +82,55 @@ def leaf_surface_height_xz(x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np
 
 
 def leaf_venation_and_optics(u: np.ndarray, v: np.ndarray) -> dict[str, np.ndarray]:
-    """Compute venation masks, half-thickness, front/back linear albedos and transmittance."""
+    """Compute 3-tier venation masks, rolled margin bead, front/back linear albedos and transmittance."""
     w = leaf_half_width(u)
     lx = v * w
     q = np.abs(v)
-    mid_w = 0.030 * (1.0 - np.power(np.clip(u, 0.0, 1.0), 0.85)) + 0.006 * np.power(np.clip(u, 0.0, 1.0), 0.85)
+    u_c = np.clip(u, 0.0, 1.0)
+    blade_env = smoothstep(0.02, 0.11, u_c) * (1.0 - smoothstep(0.89, 0.99, u_c))
+
+    mid_w = 0.032 * (1.0 - np.power(u_c, 0.85)) + 0.0065 * np.power(u_c, 0.85)
     midrib = np.exp(-(lx * lx) / np.maximum(mid_w * mid_w, 1e-8))
-    midrib *= smoothstep(-0.01, 0.04, u) * smoothstep(1.01, 0.94, u)
+    midrib *= smoothstep(-0.01, 0.04, u_c) * (1.0 - smoothstep(0.94, 1.01, u_c))
 
     sgn_v = np.where(v >= 0.0, 1.0, -1.0)
-    arch_phase = u * 11.0 - 0.85 * np.power(np.maximum(q, 1e-6), 1.35) - 0.14 * sgn_v
-    sec_dist = np.abs(arch_phase - np.floor(arch_phase) - 0.5)
-    sec_w = 0.055 * (1.0 - q) + 0.032 * q
-    sec_vein = (
-        np.exp(-(sec_dist * sec_dist) / np.maximum(sec_w * sec_w, 1e-8))
-        * smoothstep(0.05, 0.14, u)
-        * smoothstep(1.0, 0.86, u)
-        * smoothstep(0.04, 0.14, q)
-        * smoothstep(1.0, 0.84, q)
-    )
-    vein = np.clip(np.maximum(midrib, 0.65 * sec_vein), 0.0, 1.0)
-    half_thick = 0.0055 + 0.013 * midrib * (1.0 - 0.75 * u) + 0.0028 * sec_vein
+    arch_phase = u_c * 11.0 - 0.92 * np.power(np.maximum(q, 1e-6), 1.32) - 0.14 * sgn_v
+    f_phase = arch_phase - np.floor(arch_phase)
+    sec_dist = np.abs(f_phase - 0.5)
+    sec_w = 0.056 * (1.0 - q) + 0.024 * q
+    sec_env = blade_env * smoothstep(0.03, 0.12, q) * (1.0 - smoothstep(0.84, 0.97, q))
+    sec_vein = np.exp(-(sec_dist * sec_dist) / np.maximum(sec_w * sec_w, 1e-8)) * sec_env
+    loop_dist = np.abs(q - 0.86 - 0.018 * np.sin(arch_phase * TAU))
+    loop_vein = np.exp(-(loop_dist * loop_dist) / 0.00075) * blade_env * 0.24
+    rim_bead = np.exp(-np.power((1.0 - q) / 0.072, 2.0)) * smoothstep(0.01, 0.08, u_c) * (1.0 - smoothstep(0.94, 1.0, u_c))
 
-    # Margin deepening & subtle organic chlorophyll mottling (deterministic)
-    margin_shade = 1.0 - 0.14 * smoothstep(0.68, 1.0, q)
-    mottle = 0.96 + 0.04 * np.sin(u * 23.0 + v * 17.0) * np.cos(u * 13.0 - v * 19.0)
+    vein = np.clip(np.maximum(midrib, np.maximum(0.68 * sec_vein, loop_vein)), 0.0, 1.0)
+    vein_opt = np.clip(midrib * 1.15 + sec_vein * 0.68 + loop_vein * 0.38 + rim_bead * 0.32, 0.0, 1.45)
+    half_thick = 0.0055 + 0.013 * midrib * (1.0 - 0.75 * u_c) + 0.0028 * sec_vein + 0.004 * rim_bead
+
+    margin_shade = 1.0 - 0.12 * smoothstep(0.62, 0.96, q)
+    mottle = 0.965 + 0.035 * np.sin(u_c * 23.0 + v * 17.0) * np.cos(u_c * 13.0 - v * 19.0)
+    tint = (margin_shade * mottle)[..., None]
 
     vein3 = vein[..., None]
-    rho_f_lamina = np.array([0.095, 0.36, 0.048], dtype=np.float64)
-    rho_f_vein = np.array([0.22, 0.42, 0.085], dtype=np.float64)
-    rho_front = (rho_f_lamina * (1.0 - vein3) + rho_f_vein * vein3) * (margin_shade * mottle)[..., None]
+    rim3 = rim_bead[..., None]
+    rho_f = np.array([0.088, 0.39, 0.044], dtype=np.float64) * (1.0 - vein3) + np.array([0.22, 0.45, 0.082], dtype=np.float64) * vein3
+    rho_f = (rho_f * (1.0 - 0.32 * rim3) + np.array([0.15, 0.41, 0.062], dtype=np.float64) * (0.32 * rim3)) * tint
 
-    rho_b_lamina = np.array([0.16, 0.38, 0.11], dtype=np.float64)
-    rho_b_vein = np.array([0.26, 0.45, 0.14], dtype=np.float64)
-    rho_back = (rho_b_lamina * (1.0 - vein3) + rho_b_vein * vein3) * (margin_shade * mottle)[..., None]
+    rho_b = np.array([0.15, 0.39, 0.105], dtype=np.float64) * (1.0 - vein3) + np.array([0.25, 0.46, 0.135], dtype=np.float64) * vein3
+    rho_b = (rho_b * (1.0 - 0.28 * rim3) + np.array([0.19, 0.41, 0.095], dtype=np.float64) * (0.28 * rim3)) * tint
 
-    tau_base = np.array([0.16, 0.42, 0.045], dtype=np.float64)
-    tau_decay = np.array([1.6, 1.2, 2.2], dtype=np.float64)
-    tau = tau_base * np.exp(-vein3 * tau_decay)
+    tau_base = np.array([0.17, 0.44, 0.042], dtype=np.float64)
+    tau_decay = np.array([2.1, 1.55, 2.7], dtype=np.float64)
+    tau = tau_base * np.exp(-vein_opt[..., None] * tau_decay)
 
     return {
         "midrib": midrib,
         "sec_vein": sec_vein,
         "vein": vein,
         "half_thick": half_thick,
-        "rho_front": rho_front,
-        "rho_back": rho_back,
+        "rho_front": rho_f,
+        "rho_back": rho_b,
         "tau": tau,
     }
 
@@ -162,8 +168,8 @@ def lamp_dir_orbit(phi: float) -> np.ndarray:
 # Exact vectorized ray-leaf intersection against y = F(x, z) inside AABB
 # ---------------------------------------------------------------------------
 
-LEAF_BMIN = np.array([-0.55, -0.18, -0.81], dtype=np.float64)
-LEAF_BMAX = np.array([0.58, 0.82, 0.81], dtype=np.float64)
+LEAF_BMIN = np.array([-0.56, -0.18, -0.81], dtype=np.float64)
+LEAF_BMAX = np.array([0.59, 0.92, 0.81], dtype=np.float64)
 
 
 def ray_aabb(ro: np.ndarray, rd: np.ndarray, bmin: np.ndarray, bmax: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -921,16 +927,21 @@ def run_benchmark(
     sh4_coeffs = fit_sh(Y_tr_l4, tr_ref["total"])
     t_sh_fit = time.perf_counter() - t_fit0
 
-    # Fit indirect-only SH-L2 and SH-L3 as well (for hybrid / indirect-only inspection)
+    # Fit indirect-only SH-L2 and SH-L3 as well (and split direct+bounce SH matching the GPU RGBA16F atlas)
     sh2_ind_coeffs = fit_sh(Y_tr_l2, tr_ref["indirect"])
     sh3_ind_coeffs = fit_sh(Y_tr_l3, tr_ref["indirect"])
+    sh2_dir_coeffs = fit_sh(Y_tr_l2, tr_ref["direct"])
+    sh3_dir_coeffs = fit_sh(Y_tr_l3, tr_ref["direct"])
     coarse_ind_coeffs, coarse_ind_bytes = fit_coarse_proxy_sh(grid, Y_tr_l2, tr_ref["indirect"], coarse_nu=8, coarse_nv=8)
 
     # Measure held-out errors of baselines (a)-(c) BEFORE testing learned residual
     pred_coarse_raw = eval_coarse_proxy_sh(grid, Y_te_l2, coarse_coeffs)
     pred_sh2_raw = eval_sh(Y_te_l2, sh2_coeffs)
     pred_sh2_win_raw = eval_sh(Y_te_l2, sh2_coeffs, window_l2=0.82)
+    # Split direct/indirect clamping (matches GPU RGBA16F .rgb=bounce, .a=direct packing at zero extra bytes)
+    pred_sh2_split_clamped = np.maximum(eval_sh(Y_te_l2, sh2_dir_coeffs), 0.0) + np.maximum(eval_sh(Y_te_l2, sh2_ind_coeffs), 0.0)
     pred_sh3_raw = eval_sh(Y_te_l3, sh3_coeffs)
+    pred_sh3_split_clamped = np.maximum(eval_sh(Y_te_l3, sh3_dir_coeffs), 0.0) + np.maximum(eval_sh(Y_te_l3, sh3_ind_coeffs), 0.0)
     pred_sh4_raw = eval_sh(Y_te_l4, sh4_coeffs)
 
     # Now train factorized/learned residual strictly on training residual (ref - SH2)
@@ -957,7 +968,9 @@ def run_benchmark(
         ("coarse_proxy_8x8", pred_coarse_raw, coarse_bytes),
         ("sh_order2_raw", pred_sh2_raw, sh2_bytes),
         ("sh_order2_windowed", pred_sh2_win_raw, sh2_bytes),
+        ("sh_order2_split_clamped", pred_sh2_split_clamped, sh2_bytes + (sh2_coeffs.size // 3) * 2),
         ("sh_order3", pred_sh3_raw, sh3_bytes),
+        ("sh_order3_split_clamped", pred_sh3_split_clamped, sh3_bytes + (sh3_coeffs.size // 3) * 2),
         ("sh_order4", pred_sh4_raw, sh4_bytes),
         ("sh2_plus_factorized_achrom6", pred_sh2_res_achrom_raw, sh2_bytes + res_achrom.packed_bytes),
         ("sh2_plus_factorized_rgb6", pred_sh2_res_rgb_raw, sh2_bytes + res_rgb.packed_bytes),

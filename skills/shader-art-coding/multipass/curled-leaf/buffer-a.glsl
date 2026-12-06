@@ -1,8 +1,8 @@
 // GPU procedural baker for curled-leaf directional irradiance transfer (512 x 64 RGBA16F).
-// Each texel integrates direct self-shadowing + opposite-lobe chlorophyll green interreflection across
-// 48 Fibonacci-sphere light directions, projecting arriving front (side=0) and back (side=1) RGB irradiance
-// onto real Spherical Harmonics basis index shIdx in 0..15. Separating smooth arriving irradiance from exact
-// procedural venation/transmittance preserves sharp veins at full pixel resolution.
+// Packs colored indirect crease-bounce irradiance in .rgb and scalar direct self-shadowed irradiance in .a
+// across real Spherical Harmonics basis index shIdx in 0..15 for front (side=0) and back (side=1).
+// Storing direct-shadow and colored bounce in separate channels prevents direct-shadow Gibbs negative lobes
+// from cancelling chlorophyll-green indirect bounce deep inside the shadowed fold under grazing light.
 
 float evalSHBasisIndex(vec3 d, int idx) {
     vec4 b0, b1, b3a;
@@ -20,7 +20,7 @@ float evalSHBasisIndex(vec3 d, int idx) {
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     ivec2 px = ivec2(fragCoord);
     if (px.x >= 512 || px.y >= 64) {
-        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        fragColor = vec4(0.0, 0.0, 0.0, 0.0);
         return;
     }
     int shIdx = px.x / 32;
@@ -34,8 +34,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 nFront = leafNormal(u, v);
     vec3 nBack = -nFront;
 
-    // Pre-trace 12 stratified cosine-weighted hemisphere bounce hits on the front crease ONCE per texel
-    const int N_BOUNCE = 12;
+    // Pre-trace 16 deterministic stratified cosine-weighted hemisphere bounce hits on the front crease ONCE per texel.
+    // Smooth shared orientation avoids per-texel MC blotchiness in the baked SH atlas.
+    const int N_BOUNCE = 16;
     const float GOLDEN = 2.39996323;
     vec3 hitPos[N_BOUNCE];
     vec3 hitNorm[N_BOUNCE];
@@ -48,25 +49,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (side == 0) {
         vec3 tF, bF;
         leafTangentBasis(nFront, tF, bF);
-        float seed = hash12(vec2(float(iu) + 3.1, float(iv) + 7.7));
-        float ang = TAU * seed;
-        float ca = cos(ang), sa = sin(ang);
-        vec3 tr = tF * ca + bF * sa;
-        vec3 br = -tF * sa + bF * ca;
-
         for (int i = 0; i < N_BOUNCE; i++) {
             float u1 = (float(i) + 0.5) / float(N_BOUNCE);
-            float phiH = float(i) * GOLDEN;
+            float phiH = float(i) * GOLDEN + 0.37;
             float r = sqrt(u1);
-            vec3 rdH = tr * (r * cos(phiH)) + br * (r * sin(phiH)) + nFront * sqrt(max(1.0 - u1, 0.0));
+            vec3 rdH = tF * (r * cos(phiH)) + bF * (r * sin(phiH)) + nFront * sqrt(max(1.0 - u1, 0.0));
             float th, uh, vh;
             bool hFront;
-            if (intersectLeaf(p + nFront * 0.011, rdH, 0.012, 22, th, uh, vh, hFront)) {
+            if (intersectLeaf(p + nFront * 0.011, rdH, 0.012, 24, th, uh, vh, hFront)) {
                 vec3 ph = p + nFront * 0.011 + rdH * th;
                 vec3 nh = leafNormal(uh, vh);
                 vec3 rfH, rbH, tauH;
-                float vmH, mrH;
-                leafOptics(uh, vh, rfH, rbH, tauH, vmH, mrH);
+                leafOpticsBounce(uh, vh, rfH, rbH, tauH);
                 hitPos[nHits] = ph;
                 hitNorm[nHits] = nh;
                 hitRhoF[nHits] = rfH;
@@ -78,9 +72,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
     }
 
-    // Integrate spherical arriving irradiance over 48 Fibonacci-sphere light directions
-    const int N_LIGHTS = 48;
-    vec3 coeff = vec3(0.0);
+    // Integrate spherical direct-shadow (.a) and colored bounce (.rgb) over 64 Fibonacci-sphere light directions
+    const int N_LIGHTS = 64;
+    vec4 coeff = vec4(0.0);
     float dOmega = (4.0 * PI) / float(N_LIGHTS);
 
     for (int m = 0; m < N_LIGHTS; m++) {
@@ -90,11 +84,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         float ph = GOLDEN * fm;
         vec3 lDir = vec3(rr * cos(ph), zy, rr * sin(ph));
 
-        vec3 irrad;
+        float dirIrrad = 0.0;
+        vec3 bounceIrrad = vec3(0.0);
         if (side == 0) {
             float ndlF = max(dot(nFront, lDir), 0.0);
-            float visF = ndlF > 1e-4 ? leafVisibility(p, nFront, lDir, 22) : 0.0;
-            vec3 eBounceF = vec3(0.0);
+            float visF = ndlF > 1e-4 ? leafVisibility(p, nFront, lDir, 24) : 0.0;
+            dirIrrad = ndlF * visF;
             for (int h = 0; h < N_BOUNCE; h++) {
                 if (h >= nHits) break;
                 vec3 nh = hitNorm[h];
@@ -105,18 +100,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 vec3 bOut = hitFrontFlag[h] == 1
                     ? (hitRhoF[h] * (hNdlF * hVisF) + hitTau[h] * (hNdlB * hVisB))
                     : (hitRhoB[h] * (hNdlB * hVisB) + hitTau[h] * (hNdlF * hVisF));
-                eBounceF += bOut * 1.16;
+                bounceIrrad += bOut * 1.20;
             }
-            eBounceF /= float(N_BOUNCE);
-            irrad = vec3(ndlF * visF) + eBounceF;
+            bounceIrrad /= float(N_BOUNCE);
         } else {
             float ndlB = max(dot(nBack, lDir), 0.0);
-            float visB = ndlB > 1e-4 ? leafVisibility(p, nBack, lDir, 22) : 0.0;
-            irrad = vec3(ndlB * visB);
+            float visB = ndlB > 1e-4 ? leafVisibility(p, nBack, lDir, 24) : 0.0;
+            dirIrrad = ndlB * visB;
         }
 
-        coeff += irrad * (evalSHBasisIndex(lDir, shIdx) * dOmega);
+        float wY = evalSHBasisIndex(lDir, shIdx) * dOmega;
+        coeff += vec4(bounceIrrad, dirIrrad) * wY;
     }
 
-    fragColor = vec4(coeff, 1.0);
+    fragColor = coeff;
 }
