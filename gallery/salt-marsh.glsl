@@ -200,6 +200,22 @@ float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
     }
     return sum / norm;
 }
+// Ridged multifractal: inverted |noise| creates sharp crests; each octave is weighted by the previous one, so detail gathers along ridges.
+float ridgedFbm(vec2 p, int octaves) {
+    const mat2 octaveRotation = mat2(0.8, 0.6, -0.6, 0.8);
+    float sum = 0.0, amp = 0.5, weight = 1.0, norm = 0.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= octaves) break;
+        float n = 1.0 - abs(gradientNoise(p) * 1.4);
+        n *= n;
+        sum += amp * n * weight;
+        norm += amp;
+        weight = clamp(n * 2.0, 0.0, 1.0);
+        amp *= 0.5;
+        p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
+    }
+    return sum / norm;
+}
 
 // ---- shader-skills library: pattern ----
 // Hexagonal tiling with unit spacing between neighboring centers. Neighbors sit left/right, so hexes are pointy-top. Returns vec4(local offset from the hex center, integer-valued hex id).
@@ -279,17 +295,6 @@ float waterDispersion(float k, float depth, float gravity) {
     k = max(k,0.0);
     float e = exp(-2.0*k*max(depth,0.0));
     return sqrt(max(gravity,0.0)*k*(1.0-e)/(1.0+e));
-}
-// One sinusoidal wave: vec4(height, dh/dx, dh/dz, Laplacian). Direction is normalized internally; zero uses +X. wavelength > 0, amplitude in meters. footprint filters waves below 2-6 pixels; derivatives hold it constant.
-vec4 waterWaveD(vec2 xz, float time, vec2 direction, float wavelength, float amplitude, float depth, float footprint) {
-    float dl = length(direction);
-    vec2 dir = dl>0.000001 ? direction/dl : vec2(1.0,0.0);
-    float lengthM = max(wavelength,0.0001);
-    float k = TAU/lengthM;
-    float keep = smoothstep(2.0,6.0,lengthM/max(footprint,0.000001));
-    float phase = k*dot(dir,xz)-waterDispersion(k,depth,9.81)*time;
-    float h = amplitude*keep*sin(phase);
-    return vec4(h, amplitude*keep*k*cos(phase)*dir, -k*k*h);
 }
 // Exact unpolarized dielectric Fresnel for a positive incident cosine and positive refractive indices. Returns 1 for total internal reflection. Caller chooses etaIncident/etaTransmitted for the ray's side.
 float fresnelDielectric(float cosIncident, float etaIncident, float etaTransmitted) {
@@ -402,8 +407,8 @@ const float SM_TEST_TIDE = 0.18;
 const float SM_FAR = 180.0;
 const int SM_STEPS = 110;
 
-const vec3 SM_EXTINCTION = vec3(1.65, 0.98, 0.92); // tannin-rich estuarine silt absorption (1/m)
-const vec3 SM_WATER_BODY = vec3(0.038, 0.082, 0.078);
+const vec3 SM_EXTINCTION = vec3(1.18, 0.86, 1.38); // warm amber-olive estuarine silt attenuation (1/m)
+const vec3 SM_WATER_BODY = vec3(0.026, 0.064, 0.056);
 
 bool smHasBakedMap() {
     return iChannelResolution[0].x > 16.0;
@@ -522,18 +527,33 @@ vec4 smSampleFieldRaw(vec2 xz) {
 // Interior-windowed organic bank warp: strictly zero at every hex edge (preserving exact socket continuity),
 // gently meandering creek banks and estuary shorelines inside each cell in beauty mode.
 vec2 smOrganicWarp(vec2 xz, vec2 hexLocal) {
-    float win = hexInteriorWindow(hexLocal / SM_HEX_SPACING, 0.28);
+    float win = hexInteriorWindow(hexLocal / SM_HEX_SPACING, 0.32);
     if (win <= 0.001) return vec2(0.0);
     vec2 seedOff = vec2(SEED * 2.31, SEED * 1.17);
-    vec2 w = vec2(valueNoise(xz * 0.17 + seedOff) - 0.5,
-                  valueNoise(xz * 0.17 - seedOff + vec2(11.3, 5.7)) - 0.5);
-    return w * (1.85 * win);
+    vec2 w = vec2(valueNoise(xz * 0.16 + seedOff) - 0.5,
+                  valueNoise(xz * 0.16 - seedOff + vec2(11.3, 5.7)) - 0.5);
+    return w * (1.75 * win);
 }
 
 vec4 smSampleField(vec2 xz, vec2 hexLocal) {
 #if DEBUG_MODE == 0
     vec2 q = xz + smOrganicWarp(xz, hexLocal);
-    return smSampleFieldRaw(q);
+    vec4 f0 = smSampleFieldRaw(q);
+    // Broaden steep intertidal bank corners & creek confluences with a gentle 4-tap fillet
+    // while keeping raised dry levees (f0.a > 0.04) and deep open water untouched.
+    if (f0.a < 0.04 && f0.r > -0.78 && f0.r < 0.855) {
+        const float r = 0.95;
+        vec4 fx1 = smSampleFieldRaw(q + vec2(r, 0.0));
+        vec4 fx2 = smSampleFieldRaw(q - vec2(r, 0.0));
+        vec4 fz1 = smSampleFieldRaw(q + vec2(0.0, r));
+        vec4 fz2 = smSampleFieldRaw(q - vec2(0.0, r));
+        float smoothH = 0.44 * f0.r + 0.14 * (fx1.r + fx2.r + fz1.r + fz2.r);
+        float smoothB = 0.44 * f0.b + 0.14 * (fx1.b + fx2.b + fz1.b + fz2.b);
+        float filletW = smoothstep(-0.78, -0.20, f0.r) * (1.0 - smoothstep(0.68, 0.855, f0.r));
+        f0.r = mix(f0.r, smoothH, filletW * 0.85);
+        f0.b = mix(f0.b, smoothB, filletW * 0.70);
+    }
+    return f0;
 #else
     return smSampleFieldRaw(xz);
 #endif
@@ -554,10 +574,13 @@ float smTerrainCoarse(vec2 xz, vec4 field, vec2 hexLocal) {
     float bankMask = smoothstep(0.18, 0.78, h);
     float leveeMask = max(field.a, 0.0);
     float n0 = valueNoise(xz * 0.24 + vec2(SEED * 1.7, SEED * 0.9)) - 0.5;
-    return h + win * (0.20 * n0 * bankMask * (1.0 - 0.70 * leveeMask));
+    float bankZone = smoothstep(-0.35, 0.20, h) * (1.0 - smoothstep(0.56, 0.90, h));
+    float asym = (valueNoise(xz * 0.13 + vec2(SEED * 0.71, -SEED * 0.43)) - 0.5) * 0.30;
+    return h + win * (0.16 * n0 * bankMask * (1.0 - 0.72 * leveeMask)) + asym * bankZone * (1.0 - leveeMask);
 }
 
-// Full terrain height used for bisection refinement & surface normals: C2 interior-windowed breakup
+// Lean C1-continuous macro terrain height for bisection & macro normals (world-space seamless across hex joins;
+// fine micro-relief is applied analytically once at the hit point for sharper detail & higher GPU speed).
 float smTerrainHeight(vec2 xz, vec4 field, vec2 hexLocal) {
     float h = field.r;
     float win = hexInteriorWindow(hexLocal / SM_HEX_SPACING, 0.24);
@@ -565,13 +588,27 @@ float smTerrainHeight(vec2 xz, vec4 field, vec2 hexLocal) {
     float bankMask = smoothstep(0.18, 0.78, h);
     vec2 seedOff = vec2(SEED * 1.7, SEED * 0.9);
     float n0 = valueNoise(xz * 0.24 + seedOff) - 0.5;
-    float hummock = fbm(xz * 0.58 - seedOff * 0.5, 3);
-    float rill = valueNoise(xz * 1.45 + seedOff * 0.3) - 0.5;
-    // Levee crest is protected (>= SM_LEVEE) and channel thalwegs stay unobstructed
-    float bankBreakup = (0.20 * n0 + 0.11 * hummock + 0.045 * rill) * bankMask * (1.0 - 0.75 * leveeMask);
-    float leveeDetail = 0.045 * abs(hummock) * leveeMask;
-    float mudMicro = 0.03 * rill * (1.0 - bankMask);
-    return h + win * (bankBreakup + leveeDetail + mudMicro);
+    float n1 = valueNoise(xz * 0.62 - seedOff * 0.5) - 0.5;
+
+    // Seamless world-space creek bank sculpting: inner point-bar mud deposition shelf vs terraced outer scarp
+    float bankZone = smoothstep(-0.35, 0.20, h) * (1.0 - smoothstep(0.56, 0.90, h)) * (1.0 - leveeMask);
+    float asym = valueNoise(xz * 0.13 + vec2(SEED * 0.71, -SEED * 0.43)) - 0.5;
+    float pointBar = 0.30 * asym * bankZone;
+    // Wave-cut micro-terracing & slumped mud shelves along steeper outer banks
+    float slumpPhase = (h - 0.08) * 14.0 + 2.4 * n1;
+    float terrace = 0.036 * sin(slumpPhase) * bankZone * (1.0 - smoothstep(-0.32, 0.16, asym));
+
+    // Marsh plain broad undulation + world-space tussock hummocks
+    float plainBroad = 0.16 * n0 * win;
+    float plainMicro = 0.085 * n1 * bankMask * (1.0 - 0.80 * leveeMask);
+
+    // Sculpted dry levee: compacted crown micro-relief (>= 0 so dry crest never drops below SM_LEVEE = 1.48 m)
+    float crownMask = smoothstep(0.52, 0.92, leveeMask);
+    float shoulderMask = smoothstep(0.08, 0.45, leveeMask) * (1.0 - crownMask);
+    float leveeCrown = (0.060 * (1.0 - abs(2.0 * valueNoise(xz * 0.55 + seedOff) - 1.0)) + 0.024 * abs(n1)) * crownMask;
+    float leveeShoulder = 0.055 * n1 * shoulderMask;
+
+    return h + plainBroad * bankMask * (1.0 - 0.72 * leveeMask) + plainMicro + pointBar + terrace + leveeCrown + leveeShoulder;
 }
 
 float smWaterLevel(vec4 field) {
@@ -817,45 +854,88 @@ vec3 renderSaltMarsh(vec2 fragCoord) {
     float ground = smTerrainHeight(p.xz, field, hx.xy);
     float waterLvl = smWaterLevel(field);
     float depth = max(waterLvl - ground, 0.0);
-    vec3 n = smTerrainNormal(p.xz, max(0.32, footprint * 0.95));
+    vec3 n = smTerrainNormal(p.xz, max(0.24, footprint * 0.90));
 
 #if DEBUG_MODE != 0
     vec3 dbg = smDebugOverlay(p, n, field, hx, cellData, ground, waterLvl, footprint);
     return mix(dbg, vec3(0.14, 0.17, 0.21), 1.0 - exp(-hit.x * 0.0024));
 #endif
 
-    // Rich coastal salt-marsh materials in linear space (inspired by 08_tidal_marsh.glsl)
+    // Rich coastal salt-marsh materials in linear space (world-space continuous across all hex tile boundaries)
     float seedShift = SEED * 0.73;
-    float micro = 0.5 + 0.5 * fbm(p.xz * 1.15 + seedShift, 3);
+    float micro = 0.5 + 0.5 * fbm(p.xz * 1.35 + seedShift, 3);
     float patchN = 0.5 + 0.5 * fbm(p.xz * 0.14 - seedShift, 3);
     float glassN = 0.5 + 0.5 * fbm(p.xz * 0.085 + vec2(4.2, -2.7), 3);
-    float detailFade = 1.0 - smoothstep(0.03, 0.24, footprint);
+    float tussockN = ridgedFbm(p.xz * 1.35 + vec2(seedShift, -seedShift * 0.5), 3);
+    float detailFade = 1.0 - smoothstep(0.025, 0.22, footprint);
+    float fineFade = 1.0 - smoothstep(0.012, 0.11, footprint);
     float leveeMask = max(field.a, 0.0);
+    float slopeAmt = clamp(1.0 - n.y, 0.0, 1.0);
 
-    // Golden-olive Spartina cordgrass & russet glasswort drifts
-    vec3 cordgrass = mix(vec3(0.062, 0.115, 0.026), vec3(0.32, 0.225, 0.058), clamp(patchN + 0.35 * (micro - 0.5), 0.0, 1.0));
-    vec3 glasswort = vec3(0.22, 0.085, 0.038);
-    vec3 sward = mix(cordgrass, glasswort, smoothstep(0.55, 0.80, glassN) * 0.52);
+    // Multi-scale Spartina cordgrass & russet glasswort drifts with tussock micro-clumping & trough AO
+    vec3 oliveSward = vec3(0.048, 0.102, 0.022);
+    vec3 goldenSward = vec3(0.31, 0.215, 0.052);
+    vec3 cordgrass = mix(oliveSward, goldenSward, clamp(patchN * 0.85 + 0.35 * (micro - 0.5) + 0.18 * (tussockN - 0.5), 0.0, 1.0));
+    vec3 glasswort = vec3(0.23, 0.078, 0.034);
+    vec3 sward = mix(cordgrass, glasswort, smoothstep(0.52, 0.78, glassN) * 0.58);
+    // Tussock root darkening in shaded hollows + footprint-filtered anisotropic grass blades
+    float clumpAO = 0.74 + 0.26 * smoothstep(0.18, 0.82, tussockN);
+    float bladeVal = valueNoise(vec2(p.x + 0.42 * p.z, p.z) * vec2(9.0, 2.6) + 2.4 * micro);
+    sward *= clumpAO * (0.84 + 0.38 * bladeVal * detailFade);
 
-    // Footprint-filtered cordgrass blade streaks
-    float bladeVal = valueNoise(vec2(p.x + 0.42 * p.z, p.z) * vec2(7.5, 2.2) + 2.2 * micro);
-    sward *= 0.82 + 0.40 * bladeVal * detailFade;
-
-    // Glossy dark wet intertidal mudflats along creek banks drying to estuarine clay
+    // Exposed intertidal mudflat & slumped bank scarp: capillary darkening + mineral silt banding
     float heightAboveWater = ground - waterLvl;
-    float wetness = 1.0 - smoothstep(0.03, 0.62, heightAboveWater);
-    vec3 mud = mix(vec3(0.068, 0.055, 0.040), vec3(0.185, 0.148, 0.098), micro) * (0.46 + 0.54 * (1.0 - wetness));
+    float capillaryWet = exp(-max(heightAboveWater, 0.0) / 0.26);
+    float dampZone = 1.0 - smoothstep(0.04, 0.72, heightAboveWater);
+    float mudRipple = 0.5 + 0.5 * sin(field.b * 8.5 + 3.2 * fbm(p.xz * 0.95, 2));
+    vec3 drySilt = mix(vec3(0.145, 0.118, 0.082), vec3(0.225, 0.182, 0.122), micro);
+    vec3 wetSilt = mix(vec3(0.032, 0.027, 0.021), vec3(0.068, 0.056, 0.042), micro * 0.7 + 0.3 * mudRipple);
+    vec3 mud = mix(drySilt, wetSilt, clamp(0.45 * dampZone + 0.65 * capillaryWet, 0.0, 1.0));
+    // Darker humic peat strata exposed on steep eroded scarp faces
+    float scarpStrata = smoothstep(0.08, 0.34, slopeAmt) * smoothstep(0.20, 0.78, ground);
+    mud = mix(mud, vec3(0.042, 0.032, 0.022), scarpStrata * (0.45 + 0.35 * sin(ground * 22.0 + micro * 3.0)));
 
-    // Raised dry earthen levee embankment: sun-baked sandy loam & sparse dry upland straw
-    vec3 leveeSoil = mix(vec3(0.22, 0.17, 0.10), vec3(0.38, 0.31, 0.17), micro);
-    float grassMask = smoothstep(0.58, 0.88, ground + 0.16 * (micro - 0.5)) * (1.0 - 0.68 * leveeMask);
-    vec3 albedo = mix(mud, sward, grassMask);
-    albedo = mix(albedo, leveeSoil, smoothstep(0.24, 0.76, leveeMask));
+    // Tufted grass shoulder & dark wrack line along high-tide bank edge and levee toe
+    float shoulderNoise = 0.22 * (tussockN - 0.5) + 0.14 * (micro - 0.5);
+    float grassMask = smoothstep(0.56, 0.86, ground + shoulderNoise) * (1.0 - smoothstep(0.20, 0.48, slopeAmt));
+    // Wrack drift (dried dark sea-reeds & kelp litter at mean high-water line ~0.78 m)
+    float wrackBand = exp(-((ground - 0.78) * (ground - 0.78)) / 0.014) * smoothstep(0.45, 0.78, fbm(p.xz * 0.85 + 3.1, 2));
+    vec3 wrackCol = vec3(0.052, 0.042, 0.025);
 
-    // Subtle footprint-filtered micro-bump normal
-    vec2 bn = vec2(valueNoise(p.xz * 2.6 + vec2(0.12, 0.0)) - valueNoise(p.xz * 2.6 - vec2(0.12, 0.0)),
-                   valueNoise(p.xz * 2.6 + vec2(0.0, 0.12)) - valueNoise(p.xz * 2.6 - vec2(0.0, 0.12)));
-    n = normalize(n + vec3(bn.x, 0.0, bn.y) * (0.34 * detailFade));
+    // Sculpted dry levee: grass-tufted lower shoulders transitioning organically to compacted clay-loam & shell-hash crown
+    float crownNoise = 0.24 * (micro - 0.5) + 0.14 * (tussockN - 0.5);
+    float crownMask = smoothstep(0.46, 0.84, leveeMask + crownNoise);
+    float shoulderTufts = smoothstep(0.24, 0.70, tussockN * 0.70 + 0.40 * patchN) * (1.0 - crownMask) * smoothstep(0.05, 0.40, leveeMask);
+    float shellHash = smoothstep(0.78, 0.94, valueNoise(p.xz * 9.5 + vec2(3.1 * micro, -2.4 * micro))) * fineFade;
+    float crownTrack = smoothstep(0.32, 0.85, ridgedFbm(p.xz * 0.85 + seedShift, 2));
+    vec3 leveeClay = mix(vec3(0.145, 0.112, 0.070), vec3(0.275, 0.218, 0.132), micro * 0.60 + 0.40 * crownTrack);
+    // Warm compacted earth with subtle pale shell-hash flecks & dry wind-bleached upland sedge
+    vec3 leveeCrown = mix(leveeClay, vec3(0.42, 0.37, 0.26), shellHash * 0.36);
+    leveeCrown = mix(leveeCrown, vec3(0.24, 0.195, 0.085), smoothstep(0.52, 0.84, patchN) * 0.38);
+    // Subtle moist toe darkening where levee base meets marsh plain
+    float leveeToe = smoothstep(0.03, 0.18, leveeMask) * (1.0 - smoothstep(0.18, 0.44, leveeMask));
+    vec3 leveeCol = mix(sward * 0.94, leveeCrown, crownMask);
+    leveeCol = mix(leveeCol, cordgrass * 1.06, shoulderTufts * 0.72);
+    leveeCol *= 1.0 - 0.18 * leveeToe * dampZone;
+
+    vec3 albedo = mix(mud, sward, grassMask * (1.0 - 0.88 * crownMask));
+    albedo = mix(albedo, leveeCol, smoothstep(0.08, 0.52, leveeMask));
+    albedo = mix(albedo, wrackCol, wrackBand * 0.62 * (1.0 - crownMask));
+
+    // Seamless world-space multi-scale micro-bump normal: wind-combed Spartina blades, compacted levee grain,
+    // and smooth slumped wet-mud rills (carefully scaled so close-ups read organic, never pebbly/gravelly).
+    vec2 grassCoord = rot2(0.42) * p.xz * vec2(1.45, 3.20) + seedShift;
+    vec2 earthCoord = p.xz * mix(2.2, 3.4, crownMask) - seedShift * 0.6;
+    vec3 gnGrass = gradientNoiseD(grassCoord);
+    vec3 gnEarth = gradientNoiseD(earthCoord);
+    vec3 gnFine = gradientNoiseD(p.xz * 6.8 + seedShift * 0.3);
+    vec2 grassBump = rot2(-0.42) * gnGrass.yz * 0.105 + gnFine.yz * (0.045 * fineFade);
+    vec2 earthBump = gnEarth.yz * 0.120 + gnFine.yz * (0.055 * fineFade);
+    vec2 microGrad = mix(earthBump, grassBump, grassMask * (1.0 - crownMask));
+    // Gentle intertidal mud-ripple micro-ridges & drainage rills on exposed wet banks
+    vec3 gnRill = gradientNoiseD(p.xz * vec2(1.6, 3.0) + vec2(field.b * 1.2, -field.b * 0.7));
+    float mudRillW = dampZone * (1.0 - grassMask) * (1.0 - leveeMask) * 0.095 * detailFade;
+    n = normalize(n + vec3(microGrad.x, 0.0, microGrad.y) * detailFade + vec3(gnRill.y, 0.0, gnRill.z) * mudRillW);
 
     // Warm late-afternoon sun + cool coastal sky hemisphere + soft shadows
     float vis = smShadow(p + n * 0.06, sun);
@@ -864,43 +944,66 @@ vec3 renderSaltMarsh(vec2 fragCoord) {
     float ndl = max(dot(n, sun), 0.0);
     vec3 col = albedo * (skyAmb + sunCol * ndl * vis);
 
-    // Glossy wet intertidal mudbank specular sheen + backlit golden cordgrass glow
-    float wetSpecMask = wetness * (1.0 - grassMask);
-    col += specularGGX(n, -rd, sun, 0.20, vec3(0.04)) * sunCol * vis * wetSpecMask * 1.45;
-    float swardBack = grassMask * pow(clamp(dot(rd, sun), 0.0, 1.0), 3.0) * vis;
+    // Glossy capillary wet-mud sheen + silky Fresnel sky reflection on wet mudflats (velvety, zero noisy sparkles)
+    float wetSpecMask = clamp(0.38 * dampZone + 0.85 * capillaryWet, 0.0, 1.0) * (1.0 - grassMask) * (1.0 - crownMask);
+    float scarpTame = 1.0 - 0.74 * smoothstep(0.18, 0.48, slopeAmt);
+    float mudRough = mix(0.40, 0.19, capillaryWet);
+    col += specularGGX(n, -rd, sun, mudRough, vec3(0.036)) * sunCol * vis * wetSpecMask * scarpTame * 1.05;
+    float mudFres = fresnelDielectric(max(dot(n, -rd), 0.0), 1.0, 1.333) * capillaryWet * wetSpecMask * (0.45 + 0.55 * scarpTame);
+    vec3 mudRefl = smSky(normalize(vec3(reflect(rd, n).x, max(reflect(rd, n).y, 0.025), reflect(rd, n).z)), sun);
+    col = mix(col, col + mudRefl * 0.50, mudFres * 0.58);
+    float swardBack = grassMask * (1.0 - crownMask) * pow(clamp(dot(rd, sun), 0.0, 1.0), 3.0) * vis;
     col += albedo * vec3(1.55, 1.25, 0.45) * swardBack * 0.55;
 
-    // Reflective tidal water with gentle organic WavesMask shoreline ripples & silky coastal Fresnel reflections
+    // Reflective tidal water with non-periodic multi-scale capillary ripples (gradientNoiseD) + shallow Beer-Lambert silt glow
     if (depth > 0.0) {
-        float organicWarp = 0.62 * (valueNoise(p.xz * 0.58 + vec2(iTime * 0.10, 0.0)) - 0.5);
+        float organicWarp = 0.65 * (valueNoise(p.xz * 0.55 + vec2(iTime * 0.10, 0.0)) - 0.5);
         float shoreDist = max(field.b + organicWarp, 0.0);
         vec2 shoreWM = shorelineWaveMask(shoreDist, depth, iTime * FLOOD_WAVE, 1.55, footprint);
         float wfp = footprint / max(abs(rd.y), 0.15);
-        vec2 wp = p.xz + 0.70 * vec2(valueNoise(p.xz * 0.28) - 0.5, valueNoise(p.xz * 0.28 + 9.4) - 0.5);
-        vec4 w0 = waterWaveD(wp, iTime * FLOOD_WAVE, normalize(vec2(0.35, 0.94)), 2.5, 0.009 * FLOOD_WAVE, max(depth, 0.15), wfp);
-        vec4 w1 = waterWaveD(wp + vec2(7.3, 4.1), iTime * FLOOD_WAVE, normalize(vec2(-0.72, 0.69)), 1.35, 0.0055 * FLOOD_WAVE, max(depth, 0.15), wfp);
-        vec4 w2 = waterWaveD(wp + vec2(-3.1, 11.7), iTime * FLOOD_WAVE, normalize(vec2(0.88, -0.47)), 0.82, 0.0032 * FLOOD_WAVE, max(depth, 0.15), wfp);
-        vec2 shoreGrad = vec2(smSampleFieldRaw(p.xz + vec2(0.55, 0.0)).b - smSampleFieldRaw(p.xz - vec2(0.55, 0.0)).b,
-                              smSampleFieldRaw(p.xz + vec2(0.0, 0.55)).b - smSampleFieldRaw(p.xz - vec2(0.0, 0.55)).b);
+        float rippleFade = 1.0 - smoothstep(0.02, 0.25, wfp);
+        float fineRippleFade = 1.0 - smoothstep(0.008, 0.10, wfp);
+        float tFlow = iTime * max(FLOOD_WAVE, 0.05);
+
+        // 3 rotated, independently advected gradient-noise capillary layers -> crisp organic ripples, zero zebra striping!
+        vec2 q0 = rot2(0.32) * p.xz * vec2(0.48, 0.96) + vec2(tFlow * 0.28, -tFlow * 0.48);
+        vec2 q1 = rot2(-0.88) * p.xz * vec2(1.12, 1.95) + vec2(-tFlow * 0.58, tFlow * 0.42);
+        vec2 q2 = rot2(1.42) * p.xz * vec2(2.55, 3.85) + vec2(tFlow * 0.95, tFlow * 0.68);
+        vec3 rn0 = gradientNoiseD(q0);
+        vec3 rn1 = gradientNoiseD(q1);
+        vec3 rn2 = gradientNoiseD(q2);
+        vec2 capSlope = (rot2(-0.32) * rn0.yz * 0.044 + rot2(0.88) * rn1.yz * 0.032) * rippleFade
+                      + (rot2(-1.42) * rn2.yz * 0.018) * fineRippleFade;
+        capSlope *= (0.35 + 0.65 * FLOOD_WAVE);
+
+        // Gentle non-periodic shoreline lapping wavelet strictly near wet bank margin
+        vec2 shoreGrad = vec2(smSampleFieldRaw(p.xz + vec2(0.65, 0.0)).b - smSampleFieldRaw(p.xz - vec2(0.65, 0.0)).b,
+                              smSampleFieldRaw(p.xz + vec2(0.0, 0.65)).b - smSampleFieldRaw(p.xz - vec2(0.0, 0.65)).b);
         vec2 shoreDir = length(shoreGrad) > 1e-4 ? normalize(shoreGrad) : vec2(0.0, 1.0);
-        vec2 slope = w0.yz + w1.yz + w2.yz + shoreDir * (shoreWM.x * 0.65);
+        float shoreAtten = exp(-shoreDist * 0.95) * (0.55 + 0.45 * rn0.x);
+        vec2 slope = capSlope + shoreDir * (shoreWM.x * 0.42 * shoreAtten);
         vec3 wn = normalize(vec3(-slope.x, 1.0, -slope.y));
 
         vec3 v = -rd;
         float F = fresnelDielectric(max(dot(wn, v), 0.0), 1.0, 1.333);
         vec3 reflDir = reflect(rd, wn);
-        vec3 reflCol = smSky(normalize(vec3(reflDir.x, max(reflDir.y, 0.012), reflDir.z)), sun) * (0.72 + 0.28 * vis);
+        vec3 reflCol = smSky(normalize(vec3(reflDir.x, max(reflDir.y, 0.012), reflDir.z)), sun) * (0.76 + 0.24 * vis);
 
-        float optPath = depth / max(abs(rd.y), 0.24);
+        // Beer-Lambert shallow silt translucency: warm rippled submerged mud glows cleanly through shallow margins
+        // before attenuating into deep olive-teal estuarine water
+        float optPath = depth / max(abs(rd.y), 0.28);
         vec3 trans = beerTransmittance(SM_EXTINCTION, optPath);
-        vec3 waterCol = col * 0.48 * trans + SM_WATER_BODY * (skyAmb + sunCol * 0.32) * (1.0 - trans);
-        vec3 glint = specularGGX(wn, v, sun, mix(0.045, 0.16, smoothstep(0.03, 0.22, footprint)), vec3(0.02037)) * sunCol * vis * 2.6;
+        vec3 subBed = mix(vec3(0.11, 0.085, 0.052), vec3(0.19, 0.15, 0.092), 0.5 + 0.5 * rn1.x) * (skyAmb + sunCol * 0.68 * vis);
+        vec3 waterCol = subBed * trans + SM_WATER_BODY * (skyAmb + sunCol * 0.36) * (1.0 - trans);
+        vec3 glint = specularGGX(wn, v, sun, mix(0.038, 0.14, smoothstep(0.02, 0.20, footprint)), vec3(0.02037)) * sunCol * vis * 2.4;
         vec3 surface = waterCol * (1.0 - F) + reflCol * F + glint;
-        // Delicate organic foam wisps breaking up naturally along the wet bank margin
-        float foamPatch = smoothstep(0.32, 0.76, valueNoise(p.xz * 1.9 + vec2(iTime * 0.14, -iTime * 0.08)));
-        float shoreEdge = (1.0 - smoothstep(0.0, 0.48, shoreDist)) * shoreWM.y * foamPatch;
-        surface = mix(surface, vec3(0.76, 0.78, 0.74) * (skyAmb + sunCol * 0.35 * vis), shoreEdge * 0.34);
-        col = mix(col * 0.68, surface, smoothstep(0.0, 0.055, depth));
+
+        // Delicate patchy sea-foam wisps strictly hugging the shallow meniscus
+        float foamPatch = smoothstep(0.38, 0.78, valueNoise(p.xz * 2.1 + vec2(tFlow * 0.16, -tFlow * 0.09)));
+        float shoreEdge = (1.0 - smoothstep(0.0, 0.42, shoreDist)) * shoreWM.y * foamPatch;
+        surface = mix(surface, vec3(0.80, 0.82, 0.78) * (skyAmb + sunCol * 0.38 * vis), shoreEdge * 0.32);
+        // Smooth capillary meniscus transition at water contact (no hard dark seam)
+        col = mix(col * 0.82, surface, smoothstep(0.0, 0.045, depth));
     }
 
     // In beauty mode, when viewing a failed seed, outline the exact failing cell & conflicting neighbors
