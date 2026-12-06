@@ -64,7 +64,10 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
-    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
+    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
+    'mesh-sdf-baker':[['GRID_RES','Grid resolution',16,96,64,4],['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['STEP_MODE','Refined stepping',0,1,1,1],['CUTAWAY','Shell cutaway',0,1,0.35,0.05],['CAMERA_AZIMUTH','Camera orbit',0,6.28,0.46,0.02],['CAMERA_ELEV','Camera elevation',0.15,1.25,0.38,0.02],['LIGHT_ANGLE','Light azimuth',0,6.28,0.78,0.02]],
+    'mesh-sdf-volume':[['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['STEP_MODE','Refined stepping',0,1,1,1],['CUTAWAY','Shell cutaway',0,1,0.35,0.05],['CAMERA_AZIMUTH','Camera orbit',0,6.28,0.46,0.02],['CAMERA_ELEV','Camera elevation',0.15,1.25,0.38,0.02],['LIGHT_ANGLE','Light azimuth',0,6.28,0.78,0.02]],
+    'jfa-2d-slice':[['SLICE_Z','Slice Z',-0.12,0.12,0.0,0.01],['WALL_THICKNESS','Wall thickness',0.015,0.12,0.068,0.002],['CUTAWAY','Lip cutaway',0,1,0.0,0.05]]
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
@@ -77,7 +80,10 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
-    'reaction-diffusion':{3:'Concentrations U and V'}
+    'reaction-diffusion':{3:'Concentrations U and V'},
+    'mesh-sdf-baker':{1:'Distance slice contours',2:'Surface normals',3:'Analytic vs sampled & sign',4:'Step count / refinement',5:'World error & missed walls',6:'Lighting terms'},
+    'mesh-sdf-volume':{1:'Atlas slice contours',2:'Atlas normals',3:'Sign disagreement',4:'Step count / refinement',5:'World error & missed walls',6:'Lighting terms'},
+    'jfa-2d-slice':{1:'JFA distance contours',2:'Nearest-seed vectors',3:'Sign & seed check',4:'Absolute pixel error',5:'Over-1px artifact mask'}
 };
 let parameters={};
 const useTransfer=()=>scene?.kind==='transfer' && element('reuse').checked;
@@ -95,7 +101,7 @@ function controls(){
         const label=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('output');
         slider.type='range'; Object.assign(slider,{min,max,step,value:initial});
         value.value=String(initial);parameters[name]=initial;
-        slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();show();};
+        slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();if(scene.kind==="sdf-volume" && (name==="WALL_THICKNESS" || name==="CUTAWAY"))bakeSdfVolume();if(scene.kind==="jfa")solveJFA();show();};
         label.append(desc,slider,value);holder.append(label);
     }
     holder.hidden=!holder.childElementCount;
@@ -157,6 +163,18 @@ function solveRoom() {
         targets.reverse();
     }
 }
+function bakeSdfVolume() {
+    if(scene.kind==='sdf-volume' && buffer && targets.length) {
+        draw(buffer,targets[0],null,0);
+    }
+}
+function solveJFA() {
+    if(scene.kind!=='jfa' || !buffer || targets.length<2) return;
+    for(let pass=0;pass<10;pass++){
+        draw(buffer,targets[1],pass===0?null:targets[0].tex,pass);
+        targets.reverse();
+    }
+}
 function reset() {
     time=scene.time??0; frame=0; previous=0;
     if(scene.kind==='simulation') {
@@ -177,7 +195,9 @@ function load() {
     element('step').hidden=playing;
     element('error').textContent='';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
-        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':'';
+        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':
+        scene.kind==='sdf-volume'?'64³ mesh SDF is baked into a 512 × 512 RGBA16F Z-slice atlas; adjust wall thickness or stepping to inspect thin-wall errors.':
+        scene.kind==='jfa'?'2D Jump Flooding (JFA+1) runs 10 nearest-seed passes on a 256 × 256 RGBA32F slice; compare left (JFA) vs right (exact).':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
         element('reuse').checked=false;element('reuse').disabled=true;
@@ -185,12 +205,18 @@ function load() {
     controls(); image=link(displaySource());
     if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
         if(!gl.getExtension('EXT_color_buffer_float')) throw Error('This study requires floating-point render targets.');
-        buffer=link(scene.buffer,scene.kind==='transfer');
+        buffer=link(scene.buffer,scene.kind==='transfer' || scene.kind==='jfa');
         if(scene.kind==='transfer') {
             targets.push(target(canvas.width,canvas.height,true));refreshTransfer();
         } else if(scene.kind==='radiosity'){
             targets.push(target(20,4),target(20,4));
             solveRoom();
+        } else if(scene.kind==='sdf-volume'){
+            targets.push(target(512,512));
+            bakeSdfVolume();
+        } else if(scene.kind==='jfa'){
+            targets.push(target(256,256,true),target(256,256,true));
+            solveJFA();
         } else {
             targets.push(target(scene.kind==='cache'?1536:320,scene.kind==='cache'?1536:180));
             if(scene.kind==='simulation') targets.push(target(320,180));

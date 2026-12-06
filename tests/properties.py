@@ -37,6 +37,7 @@ SDF3 = [
     ("sdCutSphere", "sdCutSphere(p, 0.6, 0.2)", 1.5, ["0,0.4,0", "0.3,0.25,0"], ["0,0,0", "0,0.65,0", "0,-0.5,0"]),
     ("sdDeathStar", "sdDeathStar(p, 0.6, 0.45, 0.55)", 1.5, ["-0.4,0,0"], ["0.4,0,0", "0,0,0.7"]),
     ("sdQuadraticBezier 3D", "sdQuadraticBezier(p, vec3(-0.6, -0.3, 0.1), vec3(0.0, 0.9, -0.3), vec3(0.6, -0.2, 0.2)) - 0.1", 1.5, ["-0.6,-0.3,0.1"], ["0,-0.8,0"]),
+    ("udTriangle", "udTriangle(p, vec3(-0.6, -0.3, 0.2), vec3(0.7, -0.2, -0.3), vec3(0.1, 0.6, 0.25)) - 0.1", 1.5, ["0.06,0.03,0.05", "-0.6,-0.3,0.2"], ["0,-0.7,0", "0.2,0.2,0.8"]),
     # operators and domain transforms on top of exact primitives
     ("smin", "smin(sdSphere(p - vec3(0.3, 0, 0), 0.4), sdBox(p + vec3(0.3, 0, 0), vec3(0.3)), 0.2)", 1.5, ["0,0,0"], ["0,0.6,0"]),
     ("sminCubic", "sminCubic(sdSphere(p - vec3(0.3, 0, 0), 0.4), sdSphere(p + vec3(0.3, 0, 0), 0.4), 0.2)", 1.5, ["0,0,0"], ["0,0.6,0"]),
@@ -450,4 +451,88 @@ PROPERTIES = [
         int f = 0;
         if (abs(i[0][0] - 1.0) + abs(i[1][1] - 1.0) + abs(i[2][2] - 1.0) + abs(i[0][1]) + abs(i[0][2]) + abs(i[1][2]) > 1e-3) f |= 1;
         return f;""", {"1": 0.002}),   # degenerate when looking straight up/down
+    ("closestPointOnTriangle and udTriangle match and stay on the triangle", """
+        vec3 p = (a.xyz - 0.5) * 3.0;
+        vec3 ta = vec3(-0.6, -0.3, 0.2), tb = vec3(0.7, -0.2, -0.3), tc = vec3(0.1, 0.6, 0.25);
+        vec3 q = closestPointOnTriangle(p, ta, tb, tc);
+        float d = udTriangle(p, ta, tb, tc);
+        vec3 cen = (ta + tb + tc) / 3.0;
+        vec3 n = normalize(cross(tb - ta, tc - ta));
+        vec3 ab = tb - ta, ac = tc - ta, aq = q - ta;
+        float d00 = dot(ab, ab), d01 = dot(ab, ac), d11 = dot(ac, ac);
+        float d20 = dot(aq, ab), d21 = dot(aq, ac);
+        float denom = d00 * d11 - d01 * d01;
+        float v = (d11 * d20 - d01 * d21) / denom;
+        float w = (d00 * d21 - d01 * d20) / denom;
+        float u = 1.0 - v - w;
+        int f = 0;
+        if (isnan(d) || abs(d - length(p - q)) > 1e-5) f |= 1;
+        if (abs(dot(q - ta, n)) > 1e-4 || u < -1e-4 || v < -1e-4 || w < -1e-4) f |= 2;
+        if (d > min(min(length(p - ta), length(p - tb)), min(length(p - tc), length(p - cen))) + 1e-4) f |= 4;
+        vec3 qDeg = closestPointOnTriangle(p, ta, ta, ta);
+        if (any(isnan(qDeg)) || length(qDeg - ta) > 1e-5) f |= 8;
+        return f;""", {}),
+    ("triangleSolidAngle winding number is 1 inside and 0 outside a closed octahedron", """
+        vec3 p = (a.xyz - 0.5) * 2.4;
+        float r = 0.8;
+        float l1 = abs(p.x) + abs(p.y) + abs(p.z);
+        vec3 xp = vec3(r, 0.0, 0.0), xn = vec3(-r, 0.0, 0.0);
+        vec3 yp = vec3(0.0, r, 0.0), yn = vec3(0.0, -r, 0.0);
+        vec3 zp = vec3(0.0, 0.0, r), zn = vec3(0.0, 0.0, -r);
+        float w = 0.0;
+        w += triangleSolidAngle(p, xp, yp, zp);
+        w += triangleSolidAngle(p, yp, xn, zp);
+        w += triangleSolidAngle(p, xn, yn, zp);
+        w += triangleSolidAngle(p, yn, xp, zp);
+        w += triangleSolidAngle(p, yp, xp, zn);
+        w += triangleSolidAngle(p, xn, yp, zn);
+        w += triangleSolidAngle(p, yn, xn, zn);
+        w += triangleSolidAngle(p, xp, yn, zn);
+        w /= (4.0 * PI);
+        int f = 0;
+        if (isnan(w) || isinf(w)) f |= 1;
+        if (l1 < r - 0.03 && abs(w - 1.0) > 1e-3) f |= 2;
+        if (l1 > r + 0.03 && abs(w) > 1e-3) f |= 4;
+        return f;""", {}),
+    ("sdfAtlasWorldToVoxel and sdfAtlasSliceUV stay within tile texel centers", """
+        vec3 bMin = vec3(-1.2, -0.8, -1.0), bMax = vec3(1.1, 1.3, 0.9);
+        vec3 dims = vec3(64.0, 64.0, 64.0);
+        vec3 p = mix(bMin - 0.4, bMax + 0.4, a.xyz);
+        vec3 vc = sdfAtlasWorldToVoxel(p, bMin, bMax, dims);
+        float sliceIdx = floor(b.x * 64.0);
+        vec2 atlasSize = vec2(512.0, 512.0);
+        vec2 uv = sdfAtlasSliceUV(vc.xy, sliceIdx, dims.xy, 8.0, atlasSize);
+        vec2 px = uv * atlasSize;
+        vec2 tileOrigin = vec2(mod(sliceIdx, 8.0) * 64.0, floor(sliceIdx / 8.0) * 64.0);
+        vec2 localPx = px - tileOrigin;
+        int f = 0;
+        if (any(lessThan(vc, vec3(-1e-5))) || any(greaterThan(vc, dims - 1.0 + 1e-5))) f |= 1;
+        if (length(sdfAtlasWorldToVoxel(bMin, bMin, bMax, dims)) > 1e-5) f |= 2;
+        if (length(sdfAtlasWorldToVoxel(bMax, bMin, bMax, dims) - (dims - 1.0)) > 1e-4) f |= 4;
+        if (any(lessThan(localPx, vec2(0.5 - 1e-4))) || any(greaterThan(localPx, vec2(63.5 + 1e-4)))) f |= 8;
+        return f;""", {}),
+    ("sdfConservativeStep stays positive, never oversteps, and caps narrow-band steps", """
+        float d = (a.x - 0.1) * 0.6;
+        float scale = 0.4 + 0.6 * a.y;
+        float h = 0.01 + 0.09 * a.z;
+        float eps = 1e-5 + 1e-4 * b.x;
+        float st = sdfConservativeStep(d, scale, h, eps);
+        int f = 0;
+        if (isnan(st) || st < 0.0) f |= 1;
+        if (d <= eps && st != 0.0) f |= 2;
+        if (d > eps && (st <= 0.0 || st > d + 1e-6)) f |= 4;
+        if (d > eps && d < 1.5 * h && st > 0.35 * h + 1e-6) f |= 8;
+        return f;""", {}),
+    ("jfaDistance2D scales exact Euclidean distance, preserves sign and sentinel", """
+        vec2 p = a.xy * 256.0;
+        vec2 seed = b.xy * 256.0;
+        float pxSize = 0.002 + 0.02 * a.z;
+        float s = (b.z > 0.5) ? 1.0 : -1.0;
+        float d = jfaDistance2D(p, vec4(seed, 1.0, s), pxSize);
+        float expected = s * length(p - seed) * pxSize;
+        int f = 0;
+        if (isnan(d) || abs(d - expected) > 1e-5) f |= 1;
+        if (jfaDistance2D(p, vec4(seed, 0.0, s), pxSize) < 1e5) f |= 2;
+        if (abs(jfaDistance2D(p, vec4(seed, 1.0, -s), pxSize) + d) > 1e-5) f |= 4;
+        return f;""", {}),
 ]

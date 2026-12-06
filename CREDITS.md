@@ -45,6 +45,10 @@ default to CC BY-NC-SA 3.0, which is incompatible with MIT.
 | Finite-depth gravity-wave dispersion | [MIT Marine Hydrodynamics lecture 20](https://ocw.mit.edu/courses/2-20-marine-hydrodynamics-13-021-spring-2005/5d48a5937971d973fd8ca90c051a83f8_lecture20.pdf) | mathematical relation, original implementation |
 | Exact dielectric Fresnel and Beer-Lambert attenuation | [PBRT reflection/transmission](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission), [transmittance](https://www.pbr-book.org/4ed/Volume_Scattering/Transmittance) | equations reimplemented; no PBRT source copied |
 | Coastal refraction pipeline comparison | [GPU Gems 2 chapter 19, Generic Refraction Simulation](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation) | reference for scene-buffer alternatives; local coastal shader traces a procedural heightfield instead |
+| Closest point on 3D triangle (Voronoi regions) | Christer Ericson, *Real-Time Collision Detection*, ch. 5.1.5 (2004); Inigo Quilez, [triangle distance](https://iquilezles.org/articles/triangledistance/) | geometry / math, original implementation |
+| Angle-weighted pseudonormal signed distance & generalized winding number | J. A. Bærentzen and H. Aanæs, IEEE TVCG 11(3), 2005; A. van Oosterom and J. Strackee, IEEE TBME 1983; A. Jacobson et al., SIGGRAPH 2013 | math, original implementation |
+| BVH closest-triangle SDF baking & 3D SDF volume raymarching | Garrett Johnson, [gkjohnson/three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/GenerateSDFMaterial.js) (`GenerateSDFMaterial.js`, `RayMarchSDFMaterial.js`) | MIT reference; original GLSL and Python BVH implementation |
+| 2D Jump Flooding Algorithm (JFA) nearest-seed propagation | XorDev, [XorDev/GM_JFA](https://github.com/XorDev/GM_JFA/blob/ee31ea97258a7419eb0bb40bfc64af7f073cf22f/GM_JFA/shaders/shd_jfa/shd_jfa.fsh) (`shd_jfa.fsh`); Rong and Tan, I3D 2006 | reference only; original GLSL ES 3.00 and Python implementation |
 
 
 ## Material and vegetation studies
@@ -67,6 +71,7 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Mesh-to-SDF baking & 2D JFA slice | [Garrett Johnson (`three-mesh-bvh`)](https://github.com/gkjohnson/three-mesh-bvh), [XorDev (`GM_JFA`)](https://github.com/XorDev/GM_JFA) | Original Python BVH + pseudonormal/ray-parity/GWN baker, 2D slice-atlas GLSL sampler with conservative bisection stepping, and 2D JFA+1 slice error study |
 
 ## World studies
 

@@ -242,3 +242,119 @@ float sdQuadraticBezier(vec3 pos, vec3 A, vec3 B, vec3 C) {
     }
     return sqrt(res);
 }
+
+/// Closest point on 3D triangle (a, b, c) to query point p using Voronoi-region barycentric projection.
+/// Handles degenerate triangles safely without division by zero.
+/// @use mesh-to-SDF baking, closest-triangle BVH queries, contact points, pseudonormal sign tests
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/GenerateSDFMaterial.js
+vec3 closestPointOnTriangle(vec3 p, vec3 a, vec3 b, vec3 c) {
+    vec3 ab = b - a;
+    vec3 ac = c - a;
+    vec3 ap = p - a;
+    float d1 = dot(ab, ap);
+    float d2 = dot(ac, ap);
+    if (d1 <= 0.0 && d2 <= 0.0) return a;
+
+    vec3 bp = p - b;
+    float d3 = dot(ab, bp);
+    float d4 = dot(ac, bp);
+    if (d3 >= 0.0 && d4 <= d3) return b;
+
+    float vc = d1 * d4 - d3 * d2;
+    if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+        float v = d1 / max(d1 - d3, 1e-12);
+        return a + v * ab;
+    }
+
+    vec3 cp = p - c;
+    float d5 = dot(ab, cp);
+    float d6 = dot(ac, cp);
+    if (d6 >= 0.0 && d5 <= d6) return c;
+
+    float vb = d5 * d2 - d1 * d6;
+    if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+        float w = d2 / max(d2 - d6, 1e-12);
+        return a + w * ac;
+    }
+
+    float va = d3 * d6 - d5 * d4;
+    if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+        float w = (d4 - d3) / max((d4 - d3) + (d5 - d6), 1e-12);
+        return b + w * (c - b);
+    }
+
+    float denom = 1.0 / max(va + vb + vc, 1e-12);
+    float v = vb * denom;
+    float w = vc * denom;
+    return a + ab * v + ac * w;
+}
+
+/// Unsigned Euclidean distance from p to 3D triangle (a, b, c). Subtract a radius for a thickened plate or shell.
+/// @exact
+/// @use mesh-to-SDF baking, closest-triangle queries, faceted geometry, collision bounds
+/// @see https://iquilezles.org/articles/triangledistance/
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/GenerateSDFMaterial.js
+float udTriangle(vec3 p, vec3 a, vec3 b, vec3 c) {
+    return length(p - closestPointOnTriangle(p, a, b, c));
+}
+
+/// Signed solid angle subtended by oriented triangle (a, b, c) as seen from p (van Oosterom and Strackee formula).
+/// Summing over all outward-CCW triangles of a closed mesh and dividing by 4*PI gives 1 inside and 0 outside.
+/// @use generalized winding number inside/outside tests, watertight mesh sign verification
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/GenerateSDFMaterial.js
+float triangleSolidAngle(vec3 p, vec3 a, vec3 b, vec3 c) {
+    vec3 pa = a - p;
+    vec3 pb = b - p;
+    vec3 pc = c - p;
+    float la = length(pa);
+    float lb = length(pb);
+    float lc = length(pc);
+    if (la < 1e-8 || lb < 1e-8 || lc < 1e-8) return 0.0;
+    float num = dot(pa, cross(pb, pc));
+    float den = la * lb * lc + dot(pa, pb) * lc + dot(pb, pc) * la + dot(pc, pa) * lb;
+    if (abs(num) < 1e-12 && abs(den) < 1e-12) return 0.0;
+    return 2.0 * atan(num, den);
+}
+
+/// Maps world position p inside [bMin, bMax] to voxel-center coordinates [0, gridDims - 1].
+/// Clamps to the bounding box so slice-atlas lookups stay inside valid texel centers.
+/// @use baked 3D SDF volume lookup, slice-atlas indexing, world-to-voxel coordinate transforms
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/RayMarchSDFMaterial.js
+vec3 sdfAtlasWorldToVoxel(vec3 p, vec3 bMin, vec3 bMax, vec3 gridDims) {
+    vec3 span = max(bMax - bMin, vec3(1e-6));
+    vec3 uvw = clamp((p - bMin) / span, 0.0, 1.0);
+    return uvw * max(gridDims - 1.0, vec3(0.0));
+}
+
+/// Computes normalized 2D atlas UV for voxel-center XY inside Z-slice sliceIdx of a tiled 3D volume atlas.
+/// Keeps coordinates within [0.5, sliceDims - 0.5] per tile so hardware bilinear filtering cannot bleed across tiles.
+/// @use sampling 3D SDFs packed into a 2D slice atlas texture
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/RayMarchSDFMaterial.js
+vec2 sdfAtlasSliceUV(vec2 voxelXY, float sliceIdx, vec2 sliceDims, float tilesPerRow, vec2 atlasSize) {
+    float tx = mod(sliceIdx, tilesPerRow);
+    float ty = floor(sliceIdx / tilesPerRow);
+    vec2 localXY = clamp(voxelXY, vec2(0.0), max(sliceDims - 1.0, vec2(0.0))) + 0.5;
+    vec2 tileOrigin = vec2(tx * sliceDims.x, ty * sliceDims.y);
+    return (tileOrigin + localXY) / max(atlasSize, vec2(1.0));
+}
+
+/// Trilinearly samples a baked 3D signed distance field stored as a 2D Z-slice tile atlas in channel R.
+/// Outside [bMin, bMax], combines the clamped boundary distance with the exterior AABB distance via
+/// length(vec2(outDist, max(dBox, 0.0))), which stays a conservative lower bound when the surface lies inside the box.
+/// @use raymarching baked mesh SDFs in WebGL2 / Shadertoy without 3D texture bindings
+/// @see https://github.com/gkjohnson/three-mesh-bvh/blob/4b838772d70b34482cf9042c1fd60414c706a615/example/utils/RayMarchSDFMaterial.js
+float sampleSdfAtlas(sampler2D atlas, vec3 p, vec3 bMin, vec3 bMax, vec3 gridDims, float tilesPerRow) {
+    vec3 clamped = clamp(p, bMin, bMax);
+    float outDist = length(p - clamped);
+    vec3 vc = sdfAtlasWorldToVoxel(clamped, bMin, bMax, gridDims);
+    float z0 = floor(vc.z);
+    float z1 = min(z0 + 1.0, max(gridDims.z - 1.0, 0.0));
+    float fz = vc.z - z0;
+    vec2 atlasSize = vec2(textureSize(atlas, 0));
+    vec2 uv0 = sdfAtlasSliceUV(vc.xy, z0, gridDims.xy, tilesPerRow, atlasSize);
+    vec2 uv1 = sdfAtlasSliceUV(vc.xy, z1, gridDims.xy, tilesPerRow, atlasSize);
+    float d0 = textureLod(atlas, uv0, 0.0).r;
+    float d1 = textureLod(atlas, uv1, 0.0).r;
+    float dBox = mix(d0, d1, fz);
+    return (outDist > 0.0) ? length(vec2(outDist, max(dBox, 0.0))) : dBox;
+}

@@ -8,6 +8,20 @@ import glsl_tools as gt
 from build_alpine_cache import passes
 
 
+def _split_leading_defines(source):
+    lines = source.splitlines()
+    lead = []
+    rest = []
+    in_lead = True
+    for line in lines:
+        if in_lead and (not line.strip() or line.lstrip().startswith(("//", "#define"))):
+            lead.append(line)
+        else:
+            in_lead = False
+            rest.append(line)
+    return "\n".join(lead) + "\n", "\n".join(rest) + "\n"
+
+
 def multipass_sources(lib):
     folder = gt.SKILL_DIR / "multipass/reaction-diffusion"
     reaction = {name: gt.bundle_source(lib, (folder / (name + ".glsl")).read_text(), keep_docs=False)
@@ -18,7 +32,30 @@ def multipass_sources(lib):
     common = geometry + (room_dir / "transport.glsl").read_text()
     room = {"image": gt.bundle_source(lib, "#define ROOM_RADIOSITY 1\n" + common + "void mainImage(" + image),
             "buffer-a": gt.bundle_source(lib, common + (room_dir / "buffer-a.glsl").read_text())}
-    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()), "reaction-diffusion": ("simulation", reaction)}
+
+    sdf_dir = gt.SKILL_DIR / "multipass/mesh-sdf-baker"
+    sdf_common = (sdf_dir / "common.glsl").read_text()
+    sdf_lead, sdf_body = _split_leading_defines((sdf_dir / "image.glsl").read_text())
+    sdf_vol = {
+        "buffer-a": gt.bundle_source(lib, sdf_common + "\n" + (sdf_dir / "buffer-a.glsl").read_text(), keep_docs=False),
+        "image": gt.bundle_source(lib, sdf_lead + sdf_common + "\n" + sdf_body, keep_docs=False),
+    }
+
+    jfa_dir = gt.SKILL_DIR / "multipass/jfa-2d-slice"
+    jfa_common = (jfa_dir / "common.glsl").read_text()
+    jfa_lead, jfa_body = _split_leading_defines((jfa_dir / "image.glsl").read_text())
+    jfa = {
+        "buffer-a": gt.bundle_source(lib, jfa_common + "\n" + (jfa_dir / "buffer-a.glsl").read_text(), keep_docs=False),
+        "image": gt.bundle_source(lib, jfa_lead + jfa_common + "\n" + jfa_body, keep_docs=False),
+    }
+
+    return {
+        "room-radiosity": ("radiosity", room),
+        "alpine-cache": ("cache", passes()),
+        "reaction-diffusion": ("simulation", reaction),
+        "mesh-sdf-volume": ("sdf-volume", sdf_vol),
+        "jfa-2d-slice": ("jfa", jfa),
+    }
 
 
 def build(output, check=False):
