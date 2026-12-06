@@ -142,6 +142,49 @@ vec4 gradientNoiseD(vec3 p) {
                           kz + kyz * u.y + kzx * u.x + kxyz * u.x * u.y);
     return vec4(value, grad);
 }
+const int FBM_MAX_OCTAVES = 12;
+// Fractional Brownian motion over 2D gradient noise. Each octave is rotated to hide lattice alignment. persistence 0.5 is the classic look (H = 1). Lower is smoother, higher is rougher.
+float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
+    const mat2 octaveRotation = mat2(0.8, 0.6, -0.6, 0.8);
+    float sum = 0.0, amp = 1.0, norm = 0.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= octaves) break;
+        sum += amp * gradientNoise(p);
+        norm += amp;
+        amp *= persistence;
+        p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
+    }
+    return 1.4 * sum / norm;
+}
+// 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
+float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
+// fBm over 3D gradient noise.
+float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
+    const mat3 octaveRotation = mat3(0.00, 0.80, 0.60,
+                                     -0.80, 0.36, -0.48,
+                                     -0.60, -0.48, 0.64);
+    float sum = 0.0, amp = 1.0, norm = 0.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= octaves) break;
+        sum += amp * gradientNoise(p);
+        norm += amp;
+        amp *= persistence;
+        p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
+    }
+    return sum / norm;
+}
+
+// ---- shader-skills library: sdf3d ----
+// Round cone: sphere r1 at y = 0 smoothly hulled with sphere r2 at y = h.
+float sdRoundCone(vec3 p, float r1, float r2, float h) {
+    float b = (r1 - r2) / h;
+    float a = sqrt(1.0 - b * b);
+    vec2 q = vec2(length(p.xz), p.y);
+    float k = dot(q, vec2(-b, a));
+    if (k < 0.0) return length(q) - r1;
+    if (k > a * h) return length(q - vec2(0.0, h)) - r2;
+    return dot(q, vec2(a, b)) - r1;
+}
 
 // ---- shader-skills library: operators ----
 // Smooth union (polynomial, C1). Blends where |a - b| < k, with a max bulge of k/4.
@@ -149,6 +192,10 @@ float smin(float a, float b, float k) {
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
 }
+// Smooth intersection, the mirror of smin.
+float smax(float a, float b, float k) { return -smin(-a, -b, k); }
+// Smooth subtraction: a with b carved out, with filleted edges.
+float smoothSubtract(float a, float b, float k) { return smax(a, -b, k); }
 
 // ---- shader-skills library: intersect ----
 // Ray vs sphere centered at c with radius r. Returns vec2(tNear, tFar), or vec2(-1) on a miss. Uses the precision-friendly form that measures from the closest point on the ray.
@@ -367,7 +414,7 @@ const float MIN_FOOTPRINT = 0.42; // minimum screen sigma (px) with opacity comp
 const float EXPOSURE = 1.18;
 
 const int NUM_FILAMENTS = 30;
-const int SPLATS_PER_FILAMENT = 10;
+const int SPLATS_PER_FILAMENT = 16;
 const int MAX_SPLAT_HITS = 10;
 const int MAX_REF_HITS = 6;
 
@@ -376,40 +423,58 @@ const float NEAR_FADE = 0.08;
 const float FOV_DEG = 35.0;
 const vec3 CROWN_POS = vec3(0.0, -0.04, 0.0);
 
-// Flattened mahogany teardrop achene below CROWN_POS.
-float seedSDF(vec3 p, out float wingMask) {
+// Flattened mahogany teardrop achene with papery wing margin and sculpted apical coma collar.
+float seedSDF(vec3 p, out float wingMask, out float collarMask, out float pitMask) {
     vec3 q = p - vec3(0.0, -0.33, 0.0);
-    q.x -= 0.022 * (q.y + 0.28) * (q.y + 0.28);
+    q.x -= 0.020 * (q.y + 0.28) * (q.y + 0.28);
     float u = clamp((q.y + 0.28) / 0.56, 0.0, 1.0);
 
-    float wBase = sin(pow(u, 0.62) * PI) * 0.165 + smoothstep(0.0, 0.15, u) * 0.008;
-    float width = mix(0.016, max(wBase, 0.018), 1.0 - smoothstep(0.88, 1.0, u));
-    float thick = width * mix(0.45, 0.28, u);
+    float wBase = sin(pow(u, 0.62) * PI) * 0.165 + smoothstep(0.0, 0.14, u) * 0.006;
+    float width = mix(0.015, max(wBase, 0.016), 1.0 - smoothstep(0.86, 1.0, u));
+    float thick = width * mix(0.46, 0.28, u);
 
     vec3 sc = vec3(max(width * 0.72, 0.014), 0.275, max(thick, 0.012));
     float dCore = (length(q / sc) - 1.0) * min(sc.x, sc.z);
 
-    float rXZ = length(vec2(q.x / max(width, 0.018), q.y / 0.28));
-    float wingHalf = 0.008 + 0.0035 * (1.0 - u);
-    float dWing = max((rXZ - 1.0) * width * 0.85, abs(q.z) - wingHalf);
-    dWing = max(dWing, max(q.y - 0.27, -0.278 - q.y));
+    // Subtle organic undulation along the papery wing margin and beveled edge taper.
+    float edgeWave = 0.009 * sin(u * 13.0 + sign(q.x) * 1.4) + 0.007 * gradientNoise(vec2(u * 9.0, sign(q.x) * 3.1));
+    float rXZ = length(vec2(q.x / max(width * (1.0 + edgeWave * smoothstep(0.08, 0.35, u) * (1.0 - smoothstep(0.78, 0.96, u))), 0.016), q.y / 0.28));
+    float edgeTaper = 1.0 - 0.68 * smoothstep(0.55, 1.02, rXZ);
+    float wingHalf = (0.0075 + 0.0030 * (1.0 - u)) * edgeTaper;
+    float dWing = max((rXZ - 1.0) * width * 0.85, abs(q.z) - max(wingHalf, 0.0018));
+    dWing = max(dWing, max(q.y - 0.268, -0.278 - q.y));
 
-    float d = smin(dWing, dCore, 0.016);
+    float d = smin(dWing, dCore, 0.014);
+
+    // Sculpted apical coma collar rim and recessed organic socket cup at CROWN_POS.
     vec3 qc = p - CROWN_POS;
-    float dCrown = length(vec2(length(qc.xz) - 0.013, qc.y)) - 0.011;
-    d = smin(dCrown, d, 0.013);
+    float rCollar = length(qc.xz);
+    float dCollar = length(vec2(rCollar - 0.0135, qc.y + 0.004)) - 0.0068;
+    float dNeck = sdRoundCone(p - vec3(0.0, -0.085, 0.0), 0.017, 0.0135, 0.038);
+    float dCollarTotal = smin(dCollar, dNeck, 0.008);
+    d = smin(dCollarTotal, d, 0.012);
 
-    float ridge = sin(q.x * 95.0 + gradientNoise(p.xy * 14.0 + p.z * 7.0) * 2.5) * 0.0013
-                * smoothstep(0.05, 0.30, u) * (1.0 - smoothstep(0.70, 0.95, u));
-    d += ridge;
+    // Cleanly cap the seed apex at the collar rim and carve a recessed socket pit.
+    d = smax(d, qc.y - 0.003, 0.004);
+    float dPit = length(qc - vec3(0.0, 0.004, 0.0)) - 0.014;
+    d = smoothSubtract(d, dPit, 0.004);
+
+    // Longitudinal pericarp ribs and fine corky cellular micro-relief on the core.
+    float coreMask = 1.0 - smoothstep(-0.01, 0.03, dCore - dWing);
+    float ribs = sin(q.x * 115.0 + fbm(vec2(q.x * 18.0, q.y * 6.0), 2) * 2.2) * 0.0011;
+    float micro = fbm(vec2(p.x * 38.0 + p.z * 26.0, p.y * 14.0), 3) * 0.0016;
+    float reliefEnv = smoothstep(0.05, 0.25, u) * (1.0 - smoothstep(0.75, 0.96, u));
+    d += (ribs + micro) * reliefEnv * (0.45 + 0.55 * coreMask);
 
     wingMask = 1.0 - smoothstep(-0.006, 0.012, dWing - dCore);
+    collarMask = 1.0 - smoothstep(-0.005, 0.012, dCollar - dCore);
+    pitMask = 1.0 - smoothstep(-0.003, 0.010, dPit);
     return d;
 }
 
 float seedSDFOnly(vec3 p) {
-    float wm;
-    return seedSDF(p, wm);
+    float wm, cm, pm;
+    return seedSDF(p, wm, cm, pm);
 }
 
 vec3 seedNormal(vec3 p) {
@@ -449,8 +514,8 @@ void evalFilamentControlPoints(int id, float time, out vec3 p0, out vec3 p1, out
     float polar = mix(0.16, 1.34, pow(frac, 0.62)) + (rnd.y - 0.5) * 0.11;
     vec3 dir = vec3(sin(polar) * cos(az), cos(polar), sin(polar) * sin(az));
 
-    float rootR = mix(0.003, 0.016, sqrt(frac));
-    p0 = CROWN_POS + vec3(cos(az) * rootR, -0.003 * frac, sin(az) * rootR);
+    float rootR = mix(0.0020, 0.0115, sqrt(frac));
+    p0 = CROWN_POS + vec3(cos(az) * rootR, -0.003 - 0.0015 * frac, sin(az) * rootR);
 
     float len = mix(0.64, 0.94, 0.35 + 0.65 * sin(frac * PI)) * (0.88 + 0.24 * rnd.z);
     vec3 riseDir = normalize(mix(vec3(0.0, 1.0, 0.0), dir, 0.58));
@@ -473,8 +538,30 @@ vec3 evalFilamentPoint(vec3 p0, vec3 p1, vec3 p2, float rRoot, float s, out vec3
     vec3 pos = om * om * p0 + 2.0 * om * s * p1 + s * s * p2;
     vec3 dpos = 2.0 * om * (p1 - p0) + 2.0 * s * (p2 - p1);
     tangent = normalize(dpos + vec3(1e-6));
-    rad = rRoot * mix(1.0, 0.18, pow(max(s, 0.0), 0.62));
+    float taper = pow(clamp(s, 0.0, 1.0), 0.72);
+    rad = rRoot * mix(1.0, 0.10, taper);
     return pos;
+}
+
+float filamentTipFade(float s) {
+    return 1.0 - 0.62 * smoothstep(0.68, 1.0, s);
+}
+
+// Compute world center, covariance, and radius for filament segment k (shared by renderer & diagnostics).
+mat3 evalFilamentSplat(
+    int k, vec3 pPrev, vec3 pCur, vec3 tPrev, vec3 tCur, float rPrev, float rCur,
+    out vec3 mu, out vec3 tMid, out float rMid, out float segLen
+) {
+    vec3 seg = pCur - pPrev;
+    segLen = length(seg);
+    vec3 axis = seg / max(segLen, 1e-6);
+    tMid = normalize(tPrev + tCur);
+    rMid = 0.5 * (rPrev + rCur);
+    // Seat the root splat slightly forward in the crown socket so its longitudinal tail does not bleed down the collar.
+    float anchor = (k == 0) ? 0.62 : 0.50;
+    float sAlong = ((k == 0) ? 0.40 : 0.55) * segLen;
+    mu = mix(pPrev, pCur, anchor);
+    return splatCov3D(axis, sAlong, 0.64 * rMid);
 }
 
 vec3 lightKeyDir() {
@@ -487,31 +574,41 @@ vec3 lightRimDir() {
     return normalize(vec3(cos(a) * 0.90, 0.42, sin(a) * 0.90));
 }
 
-vec3 shadeSeed(vec3 p, vec3 N, vec3 V, float wingMask, vec3 keyDir, vec3 rimDir) {
-    float grain = 0.5 + 0.5 * gradientNoise(p.xy * 24.0 + vec2(0.0, p.y * 10.0) + p.z * 9.0);
-    vec3 coreCol = mix(vec3(0.055, 0.028, 0.015), vec3(0.105, 0.052, 0.025), grain);
-    vec3 wingCol = mix(vec3(0.15, 0.09, 0.044), vec3(0.22, 0.135, 0.068), grain);
+vec3 shadeSeed(vec3 p, vec3 N, vec3 V, float wingMask, float collarMask, float pitMask, vec3 keyDir, vec3 rimDir) {
+    float grainFine = 0.5 + 0.5 * fbm(vec2(p.x * 42.0 + p.z * 28.0, p.y * 12.0), 3);
+    float striation = 0.5 + 0.5 * sin(p.x * 130.0 + gradientNoise(p.xy * 26.0) * 2.4);
+    float wingFibers = 0.5 + 0.5 * fbm(vec2(abs(p.x) * 32.0 - p.y * 18.0, p.z * 40.0), 2);
+
+    vec3 coreCol = mix(vec3(0.052, 0.024, 0.012), vec3(0.115, 0.054, 0.024), 0.65 * grainFine + 0.35 * striation);
+    vec3 wingCol = mix(vec3(0.145, 0.088, 0.040), vec3(0.245, 0.155, 0.072), 0.60 * wingFibers + 0.40 * grainFine);
+    vec3 collarCol = mix(vec3(0.19, 0.125, 0.062), vec3(0.10, 0.058, 0.028), pitMask);
+
     vec3 albedo = mix(coreCol, wingCol, wingMask);
-    float rough = mix(0.66, 0.50, wingMask);
+    albedo = mix(albedo, collarCol, collarMask * 0.85);
+    float cavityAO = mix(1.0, 0.28, pitMask);
+    float rough = mix(0.72, 0.58, wingMask);
+    rough = mix(rough, 0.78, collarMask);
 
     vec3 fillDir = normalize(vec3(-0.72, 0.30, 0.52));
     vec3 col = vec3(0.0);
     for (int i = 0; i < 3; i++) {
         vec3 L = (i == 0) ? keyDir : ((i == 1) ? fillDir : rimDir);
-        vec3 lc = (i == 0) ? vec3(1.00, 0.94, 0.84) * 2.55
-                : ((i == 1) ? vec3(0.45, 0.58, 0.82) * 0.36
-                            : vec3(0.98, 0.96, 0.90) * 2.15);
+        vec3 lc = (i == 0) ? vec3(1.00, 0.94, 0.84) * 2.85
+                : ((i == 1) ? vec3(0.45, 0.58, 0.82) * 0.38
+                            : vec3(0.90, 0.94, 1.00) * 0.78);
         float nl = max(dot(N, L), 0.0);
         vec3 H = normalize(L + V);
         float nh = max(dot(N, H), 0.0);
         float nv = max(dot(N, V), 0.02);
-        vec3 F = fresnelSchlick(max(dot(H, V), 0.0), vec3(0.04));
+        vec3 F = fresnelSchlick(max(dot(H, V), 0.0), vec3(0.035));
         float a2 = rough * rough * rough * rough;
         float denom = nh * nh * (a2 - 1.0) + 1.0;
         float D = a2 / max(PI * denom * denom, 1e-5);
-        float spec = F.r * D / max(4.0 * nl * nv + 0.1, 0.1) * nl;
-        float trans = wingMask * pow(max(dot(-V, L), 0.0), 3.0) * 0.40;
-        col += (albedo * (nl / PI) + vec3(spec) + wingCol * trans) * lc;
+        float spec = F.r * D / max(4.0 * nl * nv + 0.14, 0.14) * nl;
+        // Thin papery wing margin transmits warm amber glow under backlit angles.
+        float backTrans = pow(max(dot(-V, L), 0.0), 2.4) * (1.0 - 0.5 * nl);
+        float trans = wingMask * backTrans * 0.72;
+        col += (albedo * (nl / PI) * cavityAO + vec3(spec) * cavityAO + wingCol * trans) * lc;
     }
     return col;
 }
@@ -536,26 +633,29 @@ vec3 shadeFilamentLobe(vec3 T, vec3 V, vec3 L, vec3 lCol, float sh) {
     float norm = cI / (cd * cd);
 
     float F = 0.045 + 0.955 * pow(clamp(1.0 - cd * chalf, 0.0, 1.0), 5.0);
-    float beta = 0.14;
-    vec3 tint = vec3(0.97, 0.94, 0.88);
+    float beta = 0.15;
+    vec3 tint = vec3(0.98, 0.94, 0.87);
+    vec3 transTint = vec3(1.00, 0.92, 0.78);
 
     vec3 R = vec3(F * 0.22 * chalf * gaussLobe(th, beta)) * norm;
-    float nTT = exp(-6.0 * chalf * chalf) * 0.45 + pow(shalf, 12.0) * 1.05;
-    vec3 TT = (1.0 - F) * (1.0 - F) * tint * 0.38 * nTT * gaussLobe(th, 0.72 * beta + 0.03) * norm;
+    // Hollow-cellulose forward-scattering (TT) concentrates luminous ivory-gold energy when backlit.
+    float forwardView = pow(max(dot(-V, L) * 0.5 + 0.5, 0.0), 1.8);
+    float nTT = exp(-4.8 * chalf * chalf) * 0.45 + pow(shalf, 5.0) * 0.85 + pow(shalf, 12.0) * 1.65;
+    vec3 TT = (1.0 - F) * (1.0 - F) * transTint * (0.52 + 0.58 * forwardView) * nTT * gaussLobe(th, 0.80 * beta + 0.035) * norm;
     vec3 TRT = (1.0 - F) * (1.0 - F) * tint * tint * 0.10 * (0.4 + 0.6 * chalf) * gaussLobe(th, 1.8 * beta) * norm;
-    vec3 diff = tint * 0.10 * cI * (0.50 + 0.50 * sh);
+    vec3 diff = tint * 0.095 * cI * (0.48 + 0.52 * sh);
 
-    return ((R + TRT) * sh + TT * mix(0.22, 1.0, sh) + diff) * lCol;
+    return ((R + TRT) * sh + TT * mix(0.24, 1.0, sh) + diff) * lCol;
 }
 
 vec3 shadeFilament(vec3 p, vec3 T, vec3 V, float sParam, vec3 keyDir, vec3 rimDir) {
-    float crownAO = mix(0.32, 1.0, smoothstep(0.0, 0.26, sParam));
+    float crownAO = mix(0.28, 1.0, smoothstep(0.0, 0.24, sParam));
     float shKey = seedShadow(p, keyDir) * crownAO;
-    float shRim = seedShadow(p, rimDir) * mix(0.45, 1.0, smoothstep(0.0, 0.18, sParam));
+    float shRim = seedShadow(p, rimDir) * mix(0.45, 1.0, smoothstep(0.0, 0.16, sParam));
     vec3 fillDir = normalize(vec3(-0.72, 0.30, 0.52));
-    return shadeFilamentLobe(T, V, keyDir, vec3(1.00, 0.94, 0.84) * 2.55, shKey)
+    return shadeFilamentLobe(T, V, keyDir, vec3(1.00, 0.94, 0.84) * 3.05, shKey)
          + shadeFilamentLobe(T, V, fillDir, vec3(0.45, 0.58, 0.82) * 0.36, crownAO)
-         + shadeFilamentLobe(T, V, rimDir, vec3(0.98, 0.96, 0.90) * 2.25, shRim);
+         + shadeFilamentLobe(T, V, rimDir, vec3(0.96, 0.96, 1.00) * 1.35, shRim);
 }
 
 vec3 backgroundColor(vec2 uv) {
@@ -580,10 +680,10 @@ bool intersectSeed(vec3 ro, vec3 rd, mat3 cam, out float tSeed, out vec3 seedN, 
             float zView = dot(p - ro, cam[2]);
             if (zView > NEAR_Z) {
                 tSeed = t;
-                float wm;
-                seedSDF(p, wm);
+                float wm, cm, pm;
+                seedSDF(p, wm, cm, pm);
                 seedN = seedNormal(p);
-                seedCol = shadeSeed(p, seedN, -rd, wm, keyDir, rimDir);
+                seedCol = shadeSeed(p, seedN, -rd, wm, cm, pm, keyDir, rimDir);
                 return true;
             }
             return false;
@@ -646,34 +746,51 @@ vec3 renderSplats(
             vec3 p0, p1, p2; float rRoot;
             evalFilamentControlPoints(i, time, p0, p1, p2, rRoot);
 
-            vec3 cF = 0.25 * (p0 + 2.0 * p1 + p2);
-            float rF = max(length(p0 - cF), max(length(p1 - cF), length(p2 - cF))) + 0.08;
-            float zCenter = dot(cF - ro, cam[2]);
-            if (zCenter + rF <= NEAR_Z) continue;
-            float zFront = max(zCenter - rF, NEAR_Z);
-            float rCull = rF + 4.5 * max(MIN_FOOTPRINT, 1.0) * zFront * pxScale;
-            vec3 ocF = cF - ro;
-            float projF = dot(ocF, rd);
-            float d2F = dot(ocF, ocF) - max(projF, 0.0) * max(projF, 0.0);
-            if (d2F > rCull * rCull) continue;
+            // Two-half Bezier bounding sphere cull cuts projected splat work sharply.
+            vec3 pMid = 0.25 * (p0 + 2.0 * p1 + p2);
+            vec3 q1 = 0.5 * (p0 + p1);
+            vec3 q2 = 0.5 * (p1 + p2);
+            vec3 c1 = 0.25 * (p0 + 2.0 * q1 + pMid);
+            vec3 c2 = 0.25 * (pMid + 2.0 * q2 + p2);
+            float r1 = max(length(p0 - c1), max(length(q1 - c1), length(pMid - c1))) + 0.04;
+            float r2 = max(length(pMid - c2), max(length(q2 - c2), length(p2 - c2))) + 0.04;
+
+            float padPx = 4.5 * max(MIN_FOOTPRINT, 1.0) * pxScale;
+            vec3 oc1 = c1 - ro;
+            float z1 = dot(oc1, cam[2]);
+            float proj1 = dot(oc1, rd);
+            float rc1 = r1 + max(z1 - r1, NEAR_Z) * padPx;
+            bool hitH1 = (z1 + r1 > NEAR_Z) && (dot(oc1, oc1) - max(proj1, 0.0) * max(proj1, 0.0) <= rc1 * rc1);
+
+            vec3 oc2 = c2 - ro;
+            float z2 = dot(oc2, cam[2]);
+            float proj2 = dot(oc2, rd);
+            float rc2 = r2 + max(z2 - r2, NEAR_Z) * padPx;
+            bool hitH2 = (z2 + r2 > NEAR_Z) && (dot(oc2, oc2) - max(proj2, 0.0) * max(proj2, 0.0) <= rc2 * rc2);
+
+            if (!hitH1 && !hitH2) continue;
+
+            int kStart = hitH1 ? 0 : (SPLATS_PER_FILAMENT / 2);
+            int kEnd = hitH2 ? SPLATS_PER_FILAMENT : (SPLATS_PER_FILAMENT / 2);
 
             vec3 tPrev; float rPrev;
-            vec3 pPrev = evalFilamentPoint(p0, p1, p2, rRoot, 0.0, tPrev, rPrev);
+            vec3 pPrev = evalFilamentPoint(p0, p1, p2, rRoot, float(kStart) * invSplats, tPrev, rPrev);
             for (int k = 0; k < SPLATS_PER_FILAMENT; k++) {
+                if (k < kStart || k >= kEnd) continue;
                 float s1 = float(k + 1) * invSplats;
                 float sMid = (float(k) + 0.5) * invSplats;
                 vec3 tCur; float rCur;
                 vec3 pCur = evalFilamentPoint(p0, p1, p2, rRoot, s1, tCur, rCur);
-                vec3 mu = 0.5 * (pPrev + pCur);
-                vec3 tMid = normalize(tPrev + tCur);
-                float rMid = 0.5 * (rPrev + rCur);
-
-                vec3 seg = pCur - pPrev;
-                float segLen = length(seg);
-                vec3 axis = seg / max(segLen, 1e-6);
-                mat3 cov3D = splatCov3D(axis, 0.56 * segLen, 0.72 * rMid);
-
+                vec3 mu; vec3 tMid; float rMid; float segLen;
+                mat3 cov3D = evalFilamentSplat(k, pPrev, pCur, tPrev, tCur, rPrev, rCur, mu, tMid, rMid, segLen);
                 pPrev = pCur; tPrev = tCur; rPrev = rCur;
+
+                vec3 ocM = mu - ro;
+                float zEst = dot(ocM, cam[2]);
+                if (zEst <= NEAR_Z || (outHitSeed && zEst > zSeedView + 0.02)) continue;
+                float projM = dot(ocM, rd);
+                float rWorld = 1.85 * segLen + 2.5 * rMid + zEst * padPx;
+                if (dot(ocM, ocM) - max(projM, 0.0) * max(projM, 0.0) > rWorld * rWorld) continue;
 
                 vec2 centerPx; vec3 conic; float radiusPx; float viewDepth; float opacityComp;
                 if (!splatProject2D(mu, cov3D, ro, cam, focal, iResolution.xy,
@@ -689,7 +806,7 @@ vec3 renderSplats(
                 float g = splatEval2D(dPx, conic);
                 if (g <= 1e-4) continue;
 
-                float alpha = clamp(0.76 * opacityComp * g, 0.0, 0.99);
+                float alpha = clamp(0.86 * filamentTipFade(sMid) * opacityComp * g, 0.0, 0.99);
                 vec3 fCol = shadeFilament(mu, tMid, V, sMid, keyDir, rimDir);
 
                 // Diagnostic ellipse ring & near-plane fade tracking.
@@ -856,7 +973,7 @@ vec3 renderCurveReference(
                                     }
                                 }
                                 hitT[pos] = zView;
-                                hitCol[pos] = vec4(colF, 0.90 * nearAlpha);
+                                hitCol[pos] = vec4(colF, 0.90 * filamentTipFade(bestS) * nearAlpha);
                                 hitCount++;
                             } else if (pos < MAX_REF_HITS) {
                                 for (int j = MAX_REF_HITS - 1; j > 0; j--) {
@@ -866,7 +983,7 @@ vec3 renderCurveReference(
                                     }
                                 }
                                 hitT[pos] = zView;
-                                hitCol[pos] = vec4(colF, 0.90 * nearAlpha);
+                                hitCol[pos] = vec4(colF, 0.90 * filamentTipFade(bestS) * nearAlpha);
                             }
                         }
                     }

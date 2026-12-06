@@ -67,12 +67,8 @@ void main() {
     vec3 tA, tB; float rA, rB;
     vec3 pA = evalFilamentPoint(p0, p1, p2, rRoot, s0, tA, rA);
     vec3 pB = evalFilamentPoint(p0, p1, p2, rRoot, s1, tB, rB);
-    vec3 mu = 0.5 * (pA + pB);
-    float rMid = 0.5 * (rA + rB);
-    vec3 seg = pB - pA;
-    float segLen = length(seg);
-    vec3 axis = seg / max(segLen, 1e-6);
-    mat3 cov3D = splatCov3D(axis, 0.56 * segLen, 0.72 * rMid);
+    vec3 mu; vec3 tMid; float rMid; float segLen;
+    mat3 cov3D = evalFilamentSplat(splatId, pA, pB, tA, tB, rA, rB, mu, tMid, rMid, segLen);
 
     float minVarPx = MIN_FOOTPRINT * MIN_FOOTPRINT;
     float maxRadiusPx = 2.0 * iResolution.y;
@@ -160,9 +156,9 @@ function readFloat(target) {
     if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL readPixels failed');
     return Array.from(buf);
 }
-window.runPairEval = function(w, h, uniforms) {
+window.runPairEval = function(w, h, uniforms, totalSplats) {
     const fbo = makeTarget(w, h, true);
-    const diagFbo = makeTarget(300, 1, true);
+    const diagFbo = makeTarget(totalSplats, 1, true);
     const u = Object.assign({iResolution: [w, h, 1], iTime: 0.0, iFrame: 0}, uniforms);
 
     drawProgram('splat_beauty', w, h, u, fbo);
@@ -175,7 +171,7 @@ window.runPairEval = function(w, h, uniforms) {
     drawProgram('ref_alpha', w, h, u, fbo);
     const refMask = readFloat(fbo);
 
-    drawProgram('splat_diag', 300, 1, u, diagFbo);
+    drawProgram('splat_diag', totalSplats, 1, u, diagFbo);
     const diag = readFloat(diagFbo);
 
     gl.deleteTexture(fbo.tex); gl.deleteFramebuffer(fbo.fb);
@@ -209,7 +205,7 @@ window.runPairEval = function(w, h, uniforms) {
     }
 
     let validSplats = 0, discardedSplats = 0, giantQuads = 0, nonFiniteSplats = 0;
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < totalSplats; i++) {
         const st = diag[i * 4];
         if (st === 0) validSplats++;
         else if (st === 1) discardedSplats++;
@@ -228,7 +224,7 @@ window.runPairEval = function(w, h, uniforms) {
         rmsLumError: Math.sqrt(lumDiffSqSum / n),
         holeStrict,
         holeCore,
-        totalSplats: 300,
+        totalSplats,
         validSplats,
         discardedSplats,
         giantQuads,
@@ -281,6 +277,9 @@ def main() -> int:
 
     lib = gt.Library()
     tpl = (ROOT / "skills/shader-art-coding/templates/seed-head-splats.glsl").read_text(encoding="utf-8")
+    m_fil = re.search(r"const\s+int\s+NUM_FILAMENTS\s*=\s*(\d+)\s*;", tpl)
+    m_spl = re.search(r"const\s+int\s+SPLATS_PER_FILAMENT\s*=\s*(\d+)\s*;", tpl)
+    total_splats = int(m_fil.group(1)) * int(m_spl.group(1))
     bundled = gt.bundle_source(lib, tpl, keep_docs=False)
 
     programs = {
@@ -319,7 +318,7 @@ def main() -> int:
         end_on_results = []
         for tilt in tilt_angles:
             u = dict(base_u, CAMERA_TILT=tilt)
-            res = page.evaluate("([w, h, u]) => runPairEval(w, h, u)", [args.width, args.height, u])
+            res = page.evaluate("([w, h, u, n]) => runPairEval(w, h, u, n)", [args.width, args.height, u, total_splats])
             res["camera_tilt_rad"] = tilt
             end_on_results.append(res)
 
@@ -328,7 +327,7 @@ def main() -> int:
         near_results = []
         for dist in near_dists:
             u = dict(base_u, CAMERA_DIST=dist)
-            res = page.evaluate("([w, h, u]) => runPairEval(w, h, u)", [args.width, args.height, u])
+            res = page.evaluate("([w, h, u, n]) => runPairEval(w, h, u, n)", [args.width, args.height, u, total_splats])
             res["camera_dist"] = dist
             near_results.append(res)
 
