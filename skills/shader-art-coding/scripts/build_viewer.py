@@ -6,6 +6,7 @@ from pathlib import Path
 
 import glsl_tools as gt
 from build_alpine_cache import passes
+from build_sparse_volume import passes as sparse_volume_passes
 
 
 def multipass_sources(lib):
@@ -18,7 +19,9 @@ def multipass_sources(lib):
     common = geometry + (room_dir / "transport.glsl").read_text()
     room = {"image": gt.bundle_source(lib, "#define ROOM_RADIOSITY 1\n" + common + "void mainImage(" + image),
             "buffer-a": gt.bundle_source(lib, common + (room_dir / "buffer-a.glsl").read_text())}
-    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()), "reaction-diffusion": ("simulation", reaction)}
+    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()),
+            "reaction-diffusion": ("simulation", reaction),
+            "sparse-volume-grid": ("volume-grid", sparse_volume_passes())}
 
 
 def build(output, check=False):

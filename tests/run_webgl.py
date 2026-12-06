@@ -32,7 +32,11 @@ def main() -> int:
     build_harness.build(save_gallery=save)
 
     port = 8799
-    server = serve.serve(port)
+    try:
+        server = serve.serve(port)
+    except OSError:
+        server = serve.serve(0)
+        port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     from playwright.sync_api import sync_playwright

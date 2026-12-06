@@ -29,7 +29,7 @@ Tags: **exact** is a true Euclidean distance, safe for blending, AO, shadows and
 - [water](#water) - finite-depth wave dispersion, analytic wave derivatives, exact dielectric Fresnel and RGB attenuation
 - [color](#color) - transfer functions, perceptual color (Oklab / OkLCh), palettes, luminance, blackbody light colors
 - [tonemap](#tonemap) - map scene-linear HDR to display range
-- [volume](#volume) - participating media (fog, smoke, clouds, haze)
+- [volume](#volume) - participating media (fog, smoke, clouds, haze) and sparse volumetric transport
 - [atmosphere](#atmosphere) - skies and sun
 - [post](#post) - antialiasing helpers, supersampling offsets, lens effects, grain and dithering, all single-pass
 - [debug](#debug) - visualize intermediate fields
@@ -300,7 +300,7 @@ tonemap: map scene-linear HDR to display range. Every function here takes linear
 
 ## volume
 
-volume: participating media (fog, smoke, clouds, haze). mu = dot(rd, l): the cosine between the view ray and the direction TOWARD the light, so forward scattering peaks when looking at the light. Integration follows Hillaire (Frostbite, SIGGRAPH 2015/2016); cloud tricks follow Schneider (Horizon Zero Dawn, 2015).
+volume: participating media (fog, smoke, clouds, haze) and sparse volumetric transport. mu = dot(rd, l): the cosine between the view ray and the direction TOWARD the light, so forward scattering peaks when looking at the light. Integration follows Hillaire (Frostbite, SIGGRAPH 2015/2016); cloud tricks follow Schneider (Horizon Zero Dawn, 2015); null-scattering and finite-cap tracking separation follow MuTracer (volumeTracking.wgsl.ts) and Novak et al. (2014).
 
 - `float phaseIsotropic()` - Isotropic phase function (scatters equally in all directions). *Use: dusty fog, thick smoke interiors.*
 - `float phaseRayleigh(float mu)` - Rayleigh phase function. *Use: sky scattering by air molecules (blue sky).*
@@ -311,6 +311,21 @@ volume: participating media (fog, smoke, clouds, haze). mu = dot(rd, l): the cos
 - `void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds)` - One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. Stable for dense media, unlike radiance += T * S * ds. *Use: any raymarched volume: clouds, smoke, fog, fire, nebulae.*
 - `float distanceFog(float t, float density)` - Distance fog amount (0 = clear, 1 = fully fogged) for distance t. *Use: depth cueing, haze, underwater murk.*
 - `float heightFog(vec3 ro, vec3 rd, float t, float a, float b)` - Analytic height fog for density a * exp(-b * y) along the ray segment [0, t]. Thick near the ground, thin above. Returns the fog amount in [0,1]. *Use: valley mist, ground fog, layered haze in landscapes.*
+- `float slabTransmittance(float sigmaT, float distance)` - Analytic uniform slab transmission exp(-sigmaT * distance) for scalar extinction sigmaT >= 0. Negative inputs are clamped to zero so homogeneous analytical baselines never exceed 1. *Use: homogeneous fog slabs, analytical validation baselines, uniform optical segments.* Range [0,1].
+- `vec2 volumeBoxBounds(vec3 ro, vec3 rd, vec3 boxMin, vec3 boxMax, float tMax)` - Clip a ray (ro, rd) to the axis-aligned box [boxMin, boxMax] and [0, tMax]. Returns vec2(tEnter, tExit), or vec2(-1.0) when the clipped interval is empty. *Use: bounding heterogeneous density grids, clipping volumetric marches to an AABB.*
+- `float quadratureStep(inout float opticalDepth, float sigmaT, float ds)` - Accumulate one deterministic quadrature step into opticalDepth and return updated transmittance exp(-opticalDepth). *Use: deterministic fine-step quadrature reference for heterogeneous media.* Range [0,1].
+- `float deltaTrackFreeFlight(float majorant, float u)` - Exponential free-flight distance -ln(1 - u) / majorant for delta and ratio tracking in bounded media. Clamps u away from 1 and majorant away from 0 to prevent NaN or division by zero. *Use: delta tracking (Woodcock) and ratio tracking shadow transmittance.*
+- `float ratioTrackNullWeight(float sigmaT, float majorant, inout int boundViolations)` - Ratio-tracking null-collision weight (1 - sigmaT / majorant) with explicit majorant bound checking. Increments boundViolations when sigmaT exceeds majorant beyond floating-point tolerance. *Use: ratio-tracked shadow transmission in heterogeneous grids with brick or global majorants.* Range [0,1].
+- `void ratioTrackStep(inout float transmittance, float sigmaT, float majorant, inout int randomEvents, inout int boundViolations)` - Apply one ratio-tracking null-scattering event, updating transmittance, randomEvents and boundViolations. *Use: unbiased finite-cap ratio tracking along shadow and camera segments.*
+- `bool deltaTrackAccept(float sigmaT, float majorant, float uAccept, inout int randomEvents, inout int boundViolations)` - Evaluate one delta-tracking (Woodcock) collision test against uAccept in [0,1). Returns true on a real collision (scatter/absorption) and false on a null collision, while logging events and bound checks. *Use: unbiased single-scattering free-flight sampling in heterogeneous media.*
+- `ivec2 atlasCoord3D(ivec3 idx, ivec3 dims, int slicesPerRow)` - Map a 3D lattice index idx in [0, dims - 1] to a 2D texture coordinate packed with slicesPerRow z-slices per row. *Use: packing 3D density lattices and brick majorant tables into 2D floating-point buffers.*
+- `float trilinearCornerMax(float c000, float c100, float c010, float c110, float c001, float c101, float c011, float c111)` - Maximum of the 8 corner densities of a trilinear cell, giving its exact trilinear upper bound. *Use: computing and verifying rigorous cell and brick majorants on trilinearly interpolated grids.*
+- `float sampleTrilinearAtlas(sampler2D atlas, vec3 p, vec3 boxMin, vec3 boxMax, ivec3 cellDims, int slicesPerRow, ivec3 minCell, ivec3 maxCell)` / `float sampleTrilinearAtlas(sampler2D atlas, vec3 p, vec3 boxMin, vec3 boxMax, ivec3 cellDims, int slicesPerRow)` - Sample a trilinearly interpolated scalar density field from a 2D atlas storing (cellDims + 1) lattice nodes in .r. Clamping cell indices to [minCell, maxCell] keeps all 8 corners inside the brick's +1-padded sample block. *Use: rigorous brick-bounded density reconstruction in sparse volume tracking.*
+- `float brickMajorantFetch(sampler2D atlas, ivec3 brick, ivec3 brickDims, int slicesPerRow, int yOffset)` - Fetch a precomputed brick majorant stored in .r of a 2D atlas starting at row yOffset. *Use: skipping empty bricks and choosing per-brick majorants in 3D DDA traversal.*
+- `void brickDdaInit(vec3 ro, vec3 rd, float tEnter, vec3 boxMin, vec3 boxMax, ivec3 brickDims, out ivec3 brick, out ivec3 stepDir, out vec3 tNext, out vec3 tDelta)` - Initialize Amanatides-Woo 3D DDA brick traversal at ray parameter tEnter inside [boxMin, boxMax]. Sets the starting brick index, integer step sign, distance to next brick boundary tNext, and per-axis step tDelta. *Use: empty-brick skipping in sparse volumetric tracking and raymarching.*
+- `float brickDdaNextT(vec3 tNext)` - Ray parameter t where the DDA exits the current brick. *Use: clamping per-brick ratio tracking or quadrature to the brick exit boundary.*
+- `void brickDdaStep(inout ivec3 brick, ivec3 stepDir, inout vec3 tNext, vec3 tDelta)` - Advance the 3D DDA state by one brick across the nearest exit plane. *Use: stepping through sparse brick grids.*
+- `bool brickInBounds(ivec3 brick, ivec3 brickDims)` - Return true if brick lies inside [0, brickDims - 1]. *Use: terminating 3D DDA brick loops cleanly.*
 
 ## atmosphere
 

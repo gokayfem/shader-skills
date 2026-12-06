@@ -64,7 +64,9 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
-    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
+    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
+    'sparse-fog-transport':[['TRANSPORT_MODE','Transport (0 Brick 1 Naive 2 Quad)',0,2,0,1],['WORK_CAP','Work cap',16,128,64,16],['SIGMA_SCALE','Extinction scale',0.25,2,1,0.05],['SHAFT_GAIN','Sun shaft',0.2,2.5,1,0.05]],
+    'sparse-volume-grid':[['TRANSPORT_MODE','Transport (0 Brick 1 Naive 2 Quad)',0,2,0,1],['WORK_CAP','Work cap',16,128,64,16],['SIGMA_SCALE','Extinction scale',0.25,2,1,0.05],['SHAFT_GAIN','Sun shaft',0.2,2.5,1,0.05]]
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
@@ -77,7 +79,9 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
-    'reaction-diffusion':{3:'Concentrations U and V'}
+    'reaction-diffusion':{3:'Concentrations U and V'},
+    'sparse-fog-transport':{4:'Evaluation cost',5:'Optical depth',6:'Error vs quadrature'},
+    'sparse-volume-grid':{4:'Evaluation cost',5:'Optical depth',6:'Error vs quadrature'}
 };
 let parameters={};
 const useTransfer=()=>scene?.kind==='transfer' && element('reuse').checked;
@@ -177,7 +181,8 @@ function load() {
     element('step').hidden=playing;
     element('error').textContent='';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
-        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':'';
+        scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':
+        scene.kind==='volume-grid'?'64 × 32 × 32 density lattice and +1-padded 16 × 8 × 8 brick majorants baked once into a 512 × 256 RGBA32F atlas.':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
         element('reuse').checked=false;element('reuse').disabled=true;
@@ -191,6 +196,9 @@ function load() {
         } else if(scene.kind==='radiosity'){
             targets.push(target(20,4),target(20,4));
             solveRoom();
+        } else if(scene.kind==='volume-grid'){
+            targets.push(target(512,256,true));
+            draw(buffer,targets[0],null,0);
         } else {
             targets.push(target(scene.kind==='cache'?1536:320,scene.kind==='cache'?1536:180));
             if(scene.kind==='simulation') targets.push(target(320,180));

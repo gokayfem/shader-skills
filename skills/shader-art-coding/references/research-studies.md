@@ -53,3 +53,9 @@ Use `python3 scripts/build_alpine_cache.py output-directory` to generate the two
 This example uses one fixed rectangle. Inside it, bilinear interpolation changes fine ridges and consequently some normal and shadow samples. Outside it, the image shader evaluates the original terrain. Elevation textures are also the underlying representation in GPU geometry clipmaps, where nested levels update around the camera. For a much longer route, that moving representation would avoid falling back to procedural evaluation. [Asirvatham and Hoppe, GPU-based geometry clipmaps](https://hhoppe.com/proj/gpugcm/)
 
 To compare a change, run `python tests/compare_alpine_cache.py` from the repository root. It records bake time, feedback-copy time, paired warm timings, absolute RGB error and side-by-side images at three camera positions. Compare on the target GPU at the intended display and atlas resolutions.
+
+## Compare sparse volume estimators on a brick grid
+
+Start with `templates/sparse-fog-transport.glsl` for the single-pass analytic sun-shaft field, and `multipass/sparse-volume-grid/` (assembled via `python3 scripts/build_sparse_volume.py output-directory`) for the baked 64 × 32 × 32 cell lattice (`65 × 33 × 33` samples) and `16 × 8 × 8` `+1`-padded brick majorant atlas. Two narrow fog strands sit at `x ≈ -1.42` and `x ≈ +1.42` with a strictly zero gap across `x ∈ [-0.82, +0.82]`.
+
+Switch `TRANSPORT_MODE` between brick-DDA ratio tracking (`0`), naive global-majorant ratio tracking (`1`), and deterministic fine-step quadrature (`2`), and vary `WORK_CAP` to observe finite-cap bias versus unbiased ratio tracking. Use mode 4 to inspect density evaluation cost and bound-violation/cap-exit flags, mode 5 for optical depth, and mode 6 for estimator error against quadrature. In Shadertoy, bind **Buffer A to its own channel 0** and **Image channel 0** using floating-point `NEAREST` filtering and `CLAMP_TO_EDGE` wrapping.

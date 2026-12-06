@@ -254,6 +254,55 @@ PROPERTIES = [
         if(length(t-beerTransmittance(sigma,d*0.4)*beerTransmittance(sigma,d*0.6))>0.00001) f|=4;
         if(any(notEqual(beerTransmittance(-sigma,d),vec3(1.0)))) f|=8;
         return f;""", {}),
+    ("sparse volume: slab, quadrature, ratio/delta tracking, trilinear corner bound, 3D DDA", """
+        float sigma = 0.2 + 4.5 * a.x;
+        float dist = 0.1 + 3.0 * b.x;
+        float tSlab = slabTransmittance(sigma, dist);
+        int f = 0;
+        if (isnan(tSlab) || tSlab < 0.0 || tSlab > 1.0) f |= 1;
+        if (slabTransmittance(sigma, 0.0) != 1.0 || slabTransmittance(-sigma, dist) != 1.0) f |= 2;
+        if (abs(tSlab - slabTransmittance(sigma, dist * 0.35) * slabTransmittance(sigma, dist * 0.65)) > 1e-5) f |= 4;
+        float od = 0.0, tQuad = 1.0;
+        float ds = dist / 16.0;
+        for (int i = 0; i < 16; i++) tQuad = quadratureStep(od, sigma, ds);
+        if (abs(tQuad - tSlab) > 1e-5) f |= 8;
+        int events = 0, viol = 0;
+        float maj = sigma + 0.5 + a.y;
+        float ff = deltaTrackFreeFlight(maj, a.z);
+        if (isnan(ff) || isinf(ff) || ff < 0.0) f |= 16;
+        float tr = 1.0;
+        ratioTrackStep(tr, sigma, maj, events, viol);
+        if (viol != 0 || events != 1 || tr < 0.0 || tr > 1.0) f |= 32;
+        ratioTrackStep(tr, maj + 0.25, maj, events, viol);
+        if (viol != 1 || events != 2) f |= 64;
+        if (deltaTrackAccept(0.0, maj, a.w, events, viol) || !deltaTrackAccept(maj, maj, a.w, events, viol)) f |= 128;
+        float c000 = a.x * 5.0, c100 = a.y * 5.0, c010 = a.z * 5.0, c110 = a.w * 5.0;
+        float c001 = b.x * 5.0, c101 = b.y * 5.0, c011 = b.z * 5.0, c111 = b.w * 5.0;
+        vec3 w = fract(a.xyz * 7.3 + b.xyz * 3.1);
+        float tri = mix(mix(mix(c000, c100, w.x), mix(c010, c110, w.x), w.y),
+                        mix(mix(c001, c101, w.x), mix(c011, c111, w.x), w.y), w.z);
+        float cmax = trilinearCornerMax(c000, c100, c010, c110, c001, c101, c011, c111);
+        if (tri > cmax + 1e-5 || tri < -1e-5) f |= 1;
+        vec3 bMin = vec3(-2.4, -0.8, -1.2), bMax = vec3(2.4, 1.6, 1.2);
+        ivec3 bDims = ivec3(16, 8, 8);
+        vec3 ro = mix(vec3(-4.0, -2.0, -3.0), vec3(4.0, 3.0, 3.0), a.xyz);
+        vec3 rd = normalize(b.xyz * 2.0 - 1.0 + vec3(0.013, 0.017, 0.019));
+        vec2 span = volumeBoxBounds(ro, rd, bMin, bMax, 25.0);
+        if (span.y > span.x) {
+            ivec3 brick, sdir; vec3 tN, tD;
+            brickDdaInit(ro, rd, span.x, bMin, bMax, bDims, brick, sdir, tN, tD);
+            if (!brickInBounds(brick, bDims)) f |= 2;
+            float tCur = span.x;
+            for (int i = 0; i < 40; i++) {
+                if (!brickInBounds(brick, bDims) || tCur >= span.y) break;
+                float tEx = min(brickDdaNextT(tN), span.y);
+                if (tEx < tCur - 1e-4) f |= 4;
+                tCur = tEx;
+                brickDdaStep(brick, sdir, tN, tD);
+            }
+            if (tCur < span.y - 1e-3) f |= 8;
+        }
+        return f;""", {}),
     ("hash ranges and integer-input semantics", """
         vec2 cell = floor((a.xy - 0.5) * 2e5);
         int f = 0;
