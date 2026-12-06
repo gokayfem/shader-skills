@@ -6,7 +6,7 @@ const menu = element('scene'), modes = element('mode');
 for (const name of Object.keys(DATA.scenes).sort()) menu.add(new Option(title(name),name));
 menu.value = Object.hasOwn(DATA.scenes,location.hash.slice(1)) ? location.hash.slice(1) : 'lensed-disk';
 let image, buffer, targets=[], frame=0, time=0, playing=true, previous=0, nextFrame=0;
-let mouse=[0,0,0,0], scene, vs;
+let mouse=[0,0,0,0], scene, vs, duct=null;
 const adaptiveWidths=[320,480,640,800,960,1280];
 let cadence=[], fastWindows=0, recoveryWindows=2;
 function resetCadence() {
@@ -64,7 +64,17 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
-    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
+    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
+    'duct-smoke':[
+        ['CAM_ANGLE','Camera orbit',0,6.28,0.46,0.02],
+        ['CAM_PITCH','Camera elevation',0.05,1.25,0.36,0.02],
+        ['LIGHT_ANGLE','Light azimuth',0,6.28,2.35,0.02],
+        ['LIGHT_ELEV','Light elevation',0.1,1.45,0.78,0.02],
+        ['INLET_SPEED','Inlet jet speed',0.4,2.0,1.15,0.05],
+        ['BAFFLE_LEN','Baffle reach',0,0.45,0.30,0.02],
+        ['SOLVER_MODE','Solver (0=Jacobi, 1=MG)',0,1,1,1],
+        ['GRID_SIZE','Grid (128 / 256)',128,256,128,128]
+    ]
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
@@ -77,7 +87,8 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
-    'reaction-diffusion':{3:'Concentrations U and V'}
+    'reaction-diffusion':{3:'Concentrations U and V'},
+    'duct-smoke':{2:'2D Density slice',3:'2D Velocity field',5:'Pressure & divergence'}
 };
 let parameters={};
 const useTransfer=()=>scene?.kind==='transfer' && element('reuse').checked;
@@ -95,7 +106,7 @@ function controls(){
         const label=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('output');
         slider.type='range'; Object.assign(slider,{min,max,step,value:initial});
         value.value=String(initial);parameters[name]=initial;
-        slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();show();};
+        slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();if(scene.kind==="fluid"){if(name==="BAFFLE_LEN")bakeDuctMask();if(name==="GRID_SIZE" && duct && parameters.GRID_SIZE!==duct.N){initDuct(parameters.GRID_SIZE);reset();return;}}show();};
         label.append(desc,slider,value);holder.append(label);
     }
     holder.hidden=!holder.childElementCount;
@@ -120,7 +131,7 @@ function link(source,preserveAlpha=false) {
         const message=gl.getProgramInfoLog(p); gl.deleteProgram(p); throw Error(message);
     }
     const loc = name=>gl.getUniformLocation(p,name);
-    return {p,knobs:Object.keys(parameters).map(k=>[k,loc(k)]),res:loc('iResolution'),frame:loc('iFrame'),time:loc('iTime'),mouse:loc('iMouse')};
+    return {p,knobs:Object.keys(parameters).map(k=>[k,loc(k)]),res:loc('iResolution'),frame:loc('iFrame'),time:loc('iTime'),mouse:loc('iMouse'),ch:[0,1,2,3].map(i=>loc('iChannel'+i)),chRes:loc('iChannelResolution')};
 }
 function target(w,h,fullPrecision=false) {
     const tex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -134,16 +145,128 @@ function target(w,h,fullPrecision=false) {
 }
 function draw(shader,destination,texture,index) {
     const w=destination?.w??canvas.width, h=destination?.h??canvas.height;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,destination?.fb??null); gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,destination?.fb??null);
     gl.viewport(0,0,w,h); gl.useProgram(shader.p);
+    if (Array.isArray(texture)) {
+        const resArr=new Float32Array(12);
+        for(let i=0;i<4;i++){
+            const t=texture[i];
+            gl.activeTexture(gl.TEXTURE0+i);
+            gl.bindTexture(gl.TEXTURE_2D,t?(t.tex??t):null);
+            if(shader.ch[i]!==null) gl.uniform1i(shader.ch[i],i);
+            if(t){resArr[i*3]=t.w??0;resArr[i*3+1]=t.h??0;resArr[i*3+2]=1;}
+        }
+        gl.activeTexture(gl.TEXTURE0);
+        if(shader.chRes!==null) gl.uniform3fv(shader.chRes,resArr);
+    } else {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D,texture?(texture.tex??texture):null);
+    }
     for(const [name,location] of shader.knobs) gl.uniform1f(location,parameters[name]);
     gl.uniform3f(shader.res,w,h,1); gl.uniform1f(shader.time,time); gl.uniform1i(shader.frame,index);
     gl.uniform4f(shader.mouse,mouse[0]*w,mouse[1]*h,mouse[2]*w,mouse[3]*h);
     gl.drawArrays(gl.TRIANGLES,0,3);
 }
+function clearTarget(t) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);
+    gl.clearColor(0,0,0,0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+}
+function destroyDuct() {
+    if(!duct) return;
+    for(const pr of Object.values(duct.progs)) gl.deleteProgram(pr.p);
+    const del=t=>{if(t){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb);}};
+    for(const t of [...duct.vel,...duct.dye,duct.diag,...duct.maskLevels,...duct.rhsLevels,...duct.resLevels]) del(t);
+    for(const pair of duct.pLevels) pair.forEach(del);
+    duct=null;
+}
+function allocateDuctTargets(N) {
+    const del=t=>{if(t){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb);}};
+    if(duct){
+        for(const t of [...duct.vel,...duct.dye,duct.diag,...duct.maskLevels,...duct.rhsLevels,...duct.resLevels]) del(t);
+        for(const pair of duct.pLevels) pair.forEach(del);
+    }
+    const levels=[];
+    for(let nl=N; nl>=16; nl>>=1) levels.push(nl);
+    duct.N=N; duct.levels=levels;
+    duct.vel=[target(N,N,true),target(N,N,true)];
+    duct.dye=[target(N,N,true),target(N,N,true)];
+    duct.diag=target(N,N,true);
+    duct.maskLevels=levels.map(nl=>target(nl,nl,true));
+    duct.pLevels=levels.map(nl=>[target(nl,nl,true),target(nl,nl,true)]);
+    duct.rhsLevels=levels.map(nl=>target(nl,nl,true));
+    duct.resLevels=levels.map(nl=>target(nl,nl,true));
+}
+function bakeDuctMask() {
+    if(!duct) return;
+    draw(duct.progs.mask,duct.maskLevels[0],null,0);
+    for(let l=0;l<duct.levels.length-1;l++){
+        draw(duct.progs['mg-coarsen'],duct.maskLevels[l+1],duct.maskLevels[l],0);
+    }
+}
+function initDuct(N) {
+    if(!duct){
+        duct={progs:{},vel:[],dye:[],diag:null,maskLevels:[],pLevels:[],rhsLevels:[],resLevels:[],levels:[],N:0};
+        for(const [k,src] of Object.entries(scene.passes)) duct.progs[k]=link(src,true);
+    }
+    allocateDuctTargets(N);
+    bakeDuctMask();
+}
+function vCycleDuct(l) {
+    const p=duct.pLevels[l], rhs=duct.rhsLevels[l], mask=duct.maskLevels[l], res=duct.resLevels[l];
+    const smooth=duct.progs.smooth;
+    if(l===duct.levels.length-1){
+        for(let s=0;s<48;s++){
+            draw(smooth,p[1],[p[0],rhs,mask],1); p.reverse();
+            draw(smooth,p[1],[p[0],rhs,mask],2); p.reverse();
+        }
+        return;
+    }
+    for(let s=0;s<2;s++){
+        draw(smooth,p[1],[p[0],rhs,mask],1); p.reverse();
+        draw(smooth,p[1],[p[0],rhs,mask],2); p.reverse();
+    }
+    draw(duct.progs.residual,res,[p[0],rhs,mask],0);
+    draw(duct.progs.restrict,duct.rhsLevels[l+1],[res,duct.maskLevels[l+1],mask],0);
+    clearTarget(duct.pLevels[l+1][0]);
+    vCycleDuct(l+1);
+    draw(duct.progs.prolongate,p[1],[p[0],duct.pLevels[l+1][0],mask,duct.maskLevels[l+1]],0);
+    p.reverse();
+    for(let s=0;s<2;s++){
+        draw(smooth,p[1],[p[0],rhs,mask],2); p.reverse();
+        draw(smooth,p[1],[p[0],rhs,mask],1); p.reverse();
+    }
+}
+function solveDuctPressure(mode, iterations) {
+    clearTarget(duct.pLevels[0][0]);
+    if(mode===0){
+        const p=duct.pLevels[0], rhs=duct.rhsLevels[0], mask=duct.maskLevels[0];
+        for(let i=0;i<iterations;i++){
+            draw(duct.progs.smooth,p[1],[p[0],rhs,mask],0); p.reverse();
+        }
+    } else {
+        for(let c=0;c<iterations;c++) vCycleDuct(0);
+    }
+}
+function stepDuct(steps, customSolve) {
+    for(let i=0;i<steps;i++){
+        draw(buffer,duct.vel[1],[duct.vel[0],duct.dye[0],duct.maskLevels[0]],frame); duct.vel.reverse();
+        draw(duct.progs['advect-dye'],duct.dye[1],[duct.dye[0],duct.vel[0],duct.maskLevels[0]],frame); duct.dye.reverse();
+        draw(duct.progs.divergence,duct.rhsLevels[0],[duct.vel[0],duct.maskLevels[0]],0);
+        if(customSolve) customSolve();
+        else {
+            const mg=Math.round(parameters.SOLVER_MODE)===1;
+            solveDuctPressure(mg?1:0, mg?4:28);
+        }
+        draw(duct.progs.project,duct.vel[1],[duct.vel[0],duct.pLevels[0][0],duct.maskLevels[0]],0); duct.vel.reverse();
+        draw(duct.progs.divergence,duct.diag,[duct.vel[0],duct.maskLevels[0],duct.pLevels[0][0],duct.rhsLevels[0]],1);
+        frame++;
+    }
+}
 function show() {
-    draw(image,null,targets.length?targets[0].tex:null,frame);
-    element('clock').value=scene.kind==='simulation' ? 'Step '+frame : time.toFixed(1)+' s';
+    const tex=scene.kind==='fluid' && duct ? [duct.dye[0],duct.vel[0],duct.diag,duct.maskLevels[0]] : (targets.length?targets[0].tex:null);
+    draw(image,null,tex,frame);
+    element('clock').value=(scene.kind==='simulation' || scene.kind==='fluid') ? 'Step '+frame : time.toFixed(1)+' s';
 }
 function advanceSimulation(steps) {
     for(let i=0;i<steps;i++) {
@@ -161,6 +284,10 @@ function reset() {
     time=scene.time??0; frame=0; previous=0;
     if(scene.kind==='simulation') {
         advanceSimulation(1);
+    } else if(scene.kind==='fluid' && duct) {
+        for(const t of [...duct.vel,...duct.dye,duct.diag,...duct.rhsLevels,...duct.resLevels]) clearTarget(t);
+        for(const pair of duct.pLevels) pair.forEach(clearTarget);
+        stepDuct(1);
     }
     show();
 }
@@ -169,6 +296,7 @@ function load() {
     if (image) gl.deleteProgram(image.p);
     if (buffer) gl.deleteProgram(buffer.p);
     for(const t of targets){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb);}
+    destroyDuct();
     image=null; buffer=null; targets=[];
     resetCadence();
     scene=DATA.scenes[menu.value];
@@ -177,6 +305,7 @@ function load() {
     element('step').hidden=playing;
     element('error').textContent='';
     element('hint').textContent=scene.kind==='simulation'?'Drag across the image to seed the reaction.':
+        scene.kind==='fluid'?'2D MAC staggered-grid fluid solver with multigrid V-cycle extruded into a 3D glass duct.':
         scene.kind==='cache'?'Terrain height is baked once into a 1536 × 1536 texture.':'';
     element('reuseLabel').hidden=scene.kind!=='transfer';
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
@@ -185,12 +314,14 @@ function load() {
     controls(); image=link(displaySource());
     if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
         if(!gl.getExtension('EXT_color_buffer_float')) throw Error('This study requires floating-point render targets.');
-        buffer=link(scene.buffer,scene.kind==='transfer');
+        buffer=link(scene.buffer,scene.kind==='transfer' || scene.kind==='fluid');
         if(scene.kind==='transfer') {
             targets.push(target(canvas.width,canvas.height,true));refreshTransfer();
         } else if(scene.kind==='radiosity'){
             targets.push(target(20,4),target(20,4));
             solveRoom();
+        } else if(scene.kind==='fluid'){
+            initDuct(parameters.GRID_SIZE||128);
         } else {
             targets.push(target(scene.kind==='cache'?1536:320,scene.kind==='cache'?1536:180));
             if(scene.kind==='simulation') targets.push(target(320,180));
@@ -203,7 +334,9 @@ function tick(now) {
     if(playing){
         if(previous) trackCadence(now-previous);
         time+=previous?Math.min((now-previous)/1000,0.1):0;
-        if(scene.kind==='simulation') advanceSimulation(5); else frame++;
+        if(scene.kind==='simulation') advanceSimulation(5);
+        else if(scene.kind==='fluid') stepDuct(1);
+        else frame++;
         show();
     }
     previous=now; nextFrame=requestAnimationFrame(tick);
@@ -219,7 +352,9 @@ element('play').onclick=()=>{
 };
 element('step').onclick=()=>{
     time+=1/60;
-    if(scene.kind==='simulation') advanceSimulation(1); else frame++;
+    if(scene.kind==='simulation') advanceSimulation(1);
+    else if(scene.kind==='fluid') stepDuct(1);
+    else frame++;
     show();
 };
 element('save').onclick=()=>{

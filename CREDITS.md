@@ -67,6 +67,7 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Bent-duct smoke & multigrid | [Vassvik, vertex-grid-multigrid](https://github.com/vassvik/vertex-grid-multigrid/blob/a074401020db3eab256111a3e2ae11ee92a8f5a2/main.odin#L522); Bridson, *Fluid Simulation for Computer Graphics* | Original 2D MAC staggered-grid solver, scaled Galerkin V-cycle (RB-GS, residual/restrict/prolongate), and 3D extruded glass-duct volume display |
 
 ## World studies
 

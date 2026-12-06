@@ -186,8 +186,33 @@ def main():
         img = data.pop("img")
         if args.save_simulation:
             (ROOT / "gallery/reaction-diffusion.png").write_bytes(base64.b64decode(img.split(",")[1]))
+        page.select_option("#scene", "duct-smoke")
+        page.click("#reset")
+        page.click("#step")
+        assert page.locator("#clock").inner_text() == "Step 2"
+        cam_before = page.locator("#view").evaluate("c=>c.toDataURL()")
+        page.get_by_label("Camera orbit", exact=False).fill("1.2")
+        assert page.locator("#view").evaluate("c=>c.toDataURL()") != cam_before
+        duct_check = page.evaluate("""() => {
+            reset();
+            stepDuct(8);
+            const diag = duct.diag;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, diag.fb);
+            const arr = new Float32Array(diag.w * diag.h * 4);
+            gl.readPixels(0, 0, diag.w, diag.h, gl.RGBA, gl.FLOAT, arr);
+            if (gl.getError() !== gl.NO_ERROR) throw Error('Duct readback failed');
+            let pre2 = 0, post2 = 0, n = 0;
+            for (let i = 0; i < arr.length; i += 4) {
+                if (!Number.isFinite(arr[i]) || !Number.isFinite(arr[i + 3])) throw Error('Nonfinite duct field');
+                pre2 += arr[i + 2] * arr[i + 2];
+                post2 += arr[i + 3] * arr[i + 3];
+                n++;
+            }
+            return { preDivL2: Math.sqrt(pre2 / n), postDivL2: Math.sqrt(post2 / n) };
+        }""")
+        assert duct_check["postDivL2"] < duct_check["preDivL2"] * 0.1, duct_check
         assert not errors, errors
-        print(json.dumps({"scenes": len(checks), "meanRGB": checks, "simulation": data, "diskTransfer": comparison}, indent=2))
+        print(json.dumps({"scenes": len(checks), "meanRGB": checks, "simulation": data, "ductSmoke": duct_check, "diskTransfer": comparison}, indent=2))
 
 
 if __name__ == "__main__":
