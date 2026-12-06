@@ -130,9 +130,9 @@ const float LOD_BOUNDARY = 9.5;
 const int   CONTACT_RES = 128;
 const float CONTACT_CELL_SIZE = 0.25;
 const float CONTACT_FIXED_DT = 1.0 / 60.0;
-const float CONTACT_OMEGA = 3.2;
-const float CONTACT_WEIGHT_DECAY = 0.95;
-const float CONTACT_MAX_DISP = 0.58;
+const float CONTACT_OMEGA = 2.5;
+const float CONTACT_WEIGHT_DECAY = 0.85;
+const float CONTACT_MAX_DISP = 0.62;
 const float CONTACT_MAX_SPEED = 6.0;
 const float PROBE_RADIUS = 0.42;
 const float CONTACT_RADIUS = 0.96;
@@ -224,10 +224,16 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float contactMask = 1.0 - smoothstep(0.18 * CONTACT_RADIUS, CONTACT_RADIUS, dist);
 
     vec2 radial = dist > 1e-4 ? delta / dist : vec2(0.0);
-    vec2 pushDir = radial + 0.60 * probeDir;
+    vec2 pushDir = radial;
+    if (dot(probeDir, probeDir) > 1e-4) {
+        float along = dot(radial, probeDir);
+        vec2 perp = radial - probeDir * along;
+        vec2 lateral = along < 0.0 ? perp : radial;
+        pushDir = lateral + 1.45 * probeDir;
+    }
     float pushLen = length(pushDir);
     pushDir = pushLen > 1e-4 ? pushDir / pushLen : vec2(0.0);
-    vec2 pushDisp = pushDir * (CONTACT_MAX_DISP * (0.55 + 0.45 * contactMask));
+    vec2 pushDisp = pushDir * (CONTACT_MAX_DISP * (0.60 + 0.40 * contactMask));
 
     fragColor = foliageContactStep(
         prevState,

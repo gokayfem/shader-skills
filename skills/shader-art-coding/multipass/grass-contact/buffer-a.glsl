@@ -57,10 +57,16 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float contactMask = 1.0 - smoothstep(0.18 * CONTACT_RADIUS, CONTACT_RADIUS, dist);
 
     vec2 radial = dist > 1e-4 ? delta / dist : vec2(0.0);
-    vec2 pushDir = radial + 0.60 * probeDir;
+    vec2 pushDir = radial;
+    if (dot(probeDir, probeDir) > 1e-4) {
+        float along = dot(radial, probeDir);
+        vec2 perp = radial - probeDir * along;
+        vec2 lateral = along < 0.0 ? perp : radial;
+        pushDir = lateral + 1.45 * probeDir;
+    }
     float pushLen = length(pushDir);
     pushDir = pushLen > 1e-4 ? pushDir / pushLen : vec2(0.0);
-    vec2 pushDisp = pushDir * (CONTACT_MAX_DISP * (0.55 + 0.45 * contactMask));
+    vec2 pushDisp = pushDir * (CONTACT_MAX_DISP * (0.60 + 0.40 * contactMask));
 
     fragColor = foliageContactStep(
         prevState,

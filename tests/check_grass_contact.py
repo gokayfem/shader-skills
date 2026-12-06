@@ -435,6 +435,175 @@ def main() -> int:
         }""", {"FIXED_DT": FIXED_DT})
 
         # ------------------------------------------------------------------
+        # 3b. Opposite-direction contact test + locked detailing-loop captures
+        # ------------------------------------------------------------------
+        opposite_and_locked = page.evaluate("""({CONTACT_RES, CONTACT_CELL_SIZE, FIXED_DT}) => {
+            function setMode(m) {
+                const sel = element('mode');
+                sel.value = String(m);
+                const replacement = link(displaySource());
+                gl.deleteProgram(image.p);
+                image = replacement;
+            }
+            function unpackVel(packed, maxSpeed = 6.0) {
+                const shifted = Math.min(Math.max(Math.floor(packed + 0.5) + 2096127.0, 0.0), 4192254.0);
+                const qx = Math.floor(shifted / 2048.0);
+                const qy = shifted - qx * 2048.0;
+                return [(qx / 2046.0 * 2.0 - 1.0) * maxSpeed, (qy / 2046.0 * 2.0 - 1.0) * maxSpeed];
+            }
+            function sampleWorldCell(worldX, worldZ) {
+                const raw = readContactField();
+                const dim = CONTACT_RES;
+                const rowStride = dim * 4;
+                const originX = Math.round(raw[dim * rowStride]);
+                const originZ = Math.round(raw[dim * rowStride + 1]);
+                const wx = Math.floor(worldX / CONTACT_CELL_SIZE);
+                const wz = Math.floor(worldZ / CONTACT_CELL_SIZE);
+                let sx = 0, sz = 0, sw = 0, svx = 0, svz = 0, count = 0;
+                for (let dz = -1; dz <= 1; dz++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const cx = wx + dx, cz = wz + dz;
+                        if (cx < originX || cx >= originX + dim || cz < originZ || cz >= originZ + dim) continue;
+                        const tx = ((cx % dim) + dim) % dim;
+                        const tz = ((cz % dim) + dim) % dim;
+                        const idx = (tz * dim + tx) * 4;
+                        sx += raw[idx];
+                        sz += raw[idx + 1];
+                        sw += raw[idx + 2];
+                        const [vx, vz] = unpackVel(raw[idx + 3]);
+                        svx += vx;
+                        svz += vz;
+                        count++;
+                    }
+                }
+                return {
+                    disp: [sx / count, sz / count],
+                    weight: sw / count,
+                    vel: [svx / count, svz / count],
+                    packedCenter: raw[((((wz % dim) + dim) % dim) * dim + (((wx % dim) + dim) % dim)) * 4 + 3],
+                };
+            }
+            function snap(name) {
+                show();
+                const w = canvas.width, h = canvas.height;
+                const px = new Uint8Array(w * h * 4);
+                gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+                if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL readPixels error');
+                let sumLuma = 0, black = 0, clipped = 0;
+                const n = w * h;
+                for (let i = 0; i < px.length; i += 4) {
+                    const r = px[i], g = px[i + 1], b = px[i + 2];
+                    sumLuma += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    if (r === 0 && g === 0 && b === 0) black++;
+                    if (r === 255 && g === 255 && b === 255) clipped++;
+                }
+                return {
+                    name,
+                    meanLuma: +(sumLuma / n).toFixed(2),
+                    blackPct: +(100 * black / n).toFixed(3),
+                    clipPct: +(100 * clipped / n).toFixed(3),
+                    png: canvas.toDataURL('image/png'),
+                };
+            }
+
+            // 1) Opposite-direction contact pass test & 6 motion frames
+            setParams({
+                PROBE_MODE: 1, PROBE_X: -3.5, PROBE_Z: 6.0,
+                WIND_STRENGTH: 0.65, SUN_AZIMUTH: 0.85, SUN_ELEVATION: 0.38,
+                CAM_YAW: 0.0, CAM_PITCH: 0.26, CAM_DIST: 4.6, LOD_BOUNDARY: 9.5,
+            });
+            setMode(0);
+            reset();
+
+            const motionFrames = [];
+            let pass1Cross = null, pass1End = null, pass2Cross = null, pass2End = null;
+            for (let i = 1; i <= 42; i++) {
+                const u = i / 42;
+                setParams({PROBE_X: -3.5 + 7.0 * u, PROBE_Z: 6.0});
+                stepDisplay(FIXED_DT);
+                if (i === 22) {
+                    pass1Cross = sampleWorldCell(0.0, 6.0);
+                    motionFrames.push(snap('p1_cross_+X'));
+                }
+                if (i === 42) {
+                    pass1End = sampleWorldCell(0.0, 6.0);
+                    motionFrames.push(snap('p1_end_+3.5'));
+                }
+            }
+            for (let i = 1; i <= 42; i++) {
+                const u = i / 42;
+                setParams({PROBE_X: 3.5 - 7.0 * u, PROBE_Z: 6.0});
+                stepDisplay(FIXED_DT);
+                if (i === 22) {
+                    pass2Cross = sampleWorldCell(0.0, 6.0);
+                    motionFrames.push(snap('p2_cross_-X'));
+                }
+                if (i === 42) {
+                    pass2End = sampleWorldCell(0.0, 6.0);
+                    motionFrames.push(snap('p2_end_-3.5'));
+                }
+            }
+            const recoverySamples = [];
+            for (let s = 1; s <= 90; s++) {
+                stepDisplay(FIXED_DT);
+                if (s === 30 || s === 60 || s === 90) {
+                    recoverySamples.push({holdSteps: s, ...sampleWorldCell(0.0, 6.0)});
+                    if (s === 30) motionFrames.push(snap('opp_rec_0.5s'));
+                    if (s === 60) motionFrames.push(snap('opp_rec_1.0s'));
+                }
+            }
+
+            // 2) Locked close-up view (low-angle blade/contact/probe inspection)
+            setParams({
+                PROBE_MODE: 1, PROBE_X: 0.0, PROBE_Z: 5.2,
+                WIND_STRENGTH: 0.65, SUN_AZIMUTH: 0.95, SUN_ELEVATION: 0.34,
+                CAM_YAW: -0.42, CAM_PITCH: 0.11, CAM_DIST: 2.45, LOD_BOUNDARY: 9.5,
+            });
+            reset();
+            for (let i = 1; i <= 36; i++) {
+                const u = i / 36;
+                setParams({PROBE_X: 1.8 * u, PROBE_Z: 5.2 + 1.6 * u});
+                stepDisplay(FIXED_DT);
+            }
+            for (let h = 0; h < 6; h++) stepDisplay(FIXED_DT);
+            const lockedCloseup = snap('locked_closeup');
+
+            // 3) Locked hero, locked LOD transition, and scripted LOD motion frames
+            setParams({
+                PROBE_MODE: 0, WIND_STRENGTH: 0.65,
+                SUN_AZIMUTH: 0.75, SUN_ELEVATION: 0.42,
+                CAM_YAW: 0.0, CAM_PITCH: 0.24, CAM_DIST: 6.0, LOD_BOUNDARY: 9.5,
+            });
+            reset();
+            for (let s = 0; s < 150; s++) stepDisplay(FIXED_DT);
+            motionFrames.push(snap('lod_cross_t2.5s'));
+            for (let s = 150; s < 240; s++) stepDisplay(FIXED_DT);
+            const lockedHero = snap('locked_hero');
+            motionFrames.push(snap('lod_cross_t4.0s'));
+
+            setParams({CAM_YAW: 0.35, CAM_PITCH: 0.20, CAM_DIST: 5.2, LOD_BOUNDARY: 7.2});
+            const lockedLodTransition = snap('locked_lod_transition');
+            setMode(3);
+            const lockedLodTransitionM3 = snap('locked_lod_transition_m3');
+            setMode(0);
+
+            return {
+                oppositeDirTest: {
+                    pass1Cross,
+                    pass1End,
+                    pass2Cross,
+                    pass2End,
+                    recoverySamples,
+                },
+                lockedHero,
+                lockedCloseup,
+                lockedLodTransition,
+                lockedLodTransitionM3,
+                motionFrames,
+            };
+        }""", {"CONTACT_RES": CONTACT_RES, "CONTACT_CELL_SIZE": CONTACT_CELL_SIZE, "FIXED_DT": FIXED_DT})
+
+        # ------------------------------------------------------------------
         # 4. Performance benchmark & peak target bytes
         # ------------------------------------------------------------------
         perf_res = page.evaluate("""({warmup, samples}) => {
@@ -539,6 +708,24 @@ def main() -> int:
             rec_panels = [(f"t={r['simTime']}s (L={r['meanLuma']})", r["png"]) for r in lod_views["recoverySnapshots"]]
             save_png(out_dir / "qa_sheet_recovery.png", build_sheet_in_page(rec_panels, 4))
 
+            for item in (
+                opposite_and_locked["lockedHero"],
+                opposite_and_locked["lockedCloseup"],
+                opposite_and_locked["lockedLodTransition"],
+                opposite_and_locked["lockedLodTransitionM3"],
+            ):
+                save_png(out_dir / f"{item['name']}.png", item["png"])
+
+            triptych_panels = [
+                (f"Locked Hero (L={opposite_and_locked['lockedHero']['meanLuma']})", opposite_and_locked["lockedHero"]["png"]),
+                (f"Locked Close-up (L={opposite_and_locked['lockedCloseup']['meanLuma']})", opposite_and_locked["lockedCloseup"]["png"]),
+                (f"Locked LOD Boundary (L={opposite_and_locked['lockedLodTransition']['meanLuma']})", opposite_and_locked["lockedLodTransition"]["png"]),
+            ]
+            save_png(out_dir / "locked_detail_triptych.png", build_sheet_in_page(triptych_panels, 3))
+
+            motion_panels = [(f"{m['name']} (L={m['meanLuma']})", m["png"]) for m in opposite_and_locked["motionFrames"]]
+            save_png(out_dir / "locked_motion_sheet.png", build_sheet_in_page(motion_panels, 4))
+
         browser.close()
 
     # Strip large data URLs before JSON summary
@@ -548,12 +735,29 @@ def main() -> int:
         cap.pop("png", None)
     for rec in lod_views["recoverySnapshots"]:
         rec.pop("png", None)
+    for item in (
+        opposite_and_locked["lockedHero"],
+        opposite_and_locked["lockedCloseup"],
+        opposite_and_locked["lockedLodTransition"],
+        opposite_and_locked["lockedLodTransitionM3"],
+    ):
+        item.pop("png", None)
+    for m in opposite_and_locked["motionFrames"]:
+        m.pop("png", None)
 
     summary = {
         "adapter": adapter_info,
         "pageErrors": page_errors,
         "teleportTest": teleport_res,
         "replayInvariance30vs120": invariance_res,
+        "oppositeDirectionTest": opposite_and_locked["oppositeDirTest"],
+        "lockedDetailViews": {
+            "hero": opposite_and_locked["lockedHero"],
+            "closeup": opposite_and_locked["lockedCloseup"],
+            "lodTransition": opposite_and_locked["lockedLodTransition"],
+            "lodTransitionM3": opposite_and_locked["lockedLodTransitionM3"],
+            "motionFrames": opposite_and_locked["motionFrames"],
+        },
         "lodAndVisualChecks": lod_views,
         "performance": {
             "resolution": f"{render_w}x{render_h}",
@@ -588,6 +792,17 @@ def main() -> int:
     assert invariance_res["beautyDiff"]["maxRGBDiff"] == 0, invariance_res["beautyDiff"]
     assert invariance_res["fieldVisDiff"]["maxRGBDiff"] == 0, invariance_res["fieldVisDiff"]
 
+    opp = opposite_and_locked["oppositeDirTest"]
+    p1c, p1e = opp["pass1Cross"], opp["pass1End"]
+    p2c, p2e = opp["pass2Cross"], opp["pass2End"]
+    assert p1c["disp"][0] > 0.12 and p1e["disp"][0] > 0.12 and p1c["weight"] > 0.4, (p1c, p1e)
+    assert p2c["disp"][0] < -0.12 and p2e["disp"][0] < -0.12 and p2c["weight"] > 0.5, (p2c, p2e)
+    assert p2c["packedCenter"] != p1c["packedCenter"] and p2c["vel"][0] < -0.05, opp
+    recs = opp["recoverySamples"]
+    mags = [math.hypot(*r["disp"]) for r in recs]
+    assert mags[2] < mags[1] < mags[0] < math.hypot(*opp["pass2End"]["disp"]), (mags, opp["pass2End"])
+    assert recs[2]["weight"] < recs[1]["weight"] < recs[0]["weight"], recs
+
     for cap in lod_views["captures"]:
         assert 10.0 < cap["meanLuma"] < 245.0, cap
         if cap["mode"] == 0:
@@ -596,6 +811,13 @@ def main() -> int:
     for rec in lod_views["recoverySnapshots"]:
         assert 10.0 < rec["meanLuma"] < 245.0, rec
         assert rec["blackPct"] < 5.0, rec
+    for item in (
+        opposite_and_locked["lockedHero"],
+        opposite_and_locked["lockedCloseup"],
+        opposite_and_locked["lockedLodTransition"],
+        *opposite_and_locked["motionFrames"],
+    ):
+        assert 10.0 < item["meanLuma"] < 245.0 and item["blackPct"] < 5.0 and item["clipPct"] < 1.0, item
     luma_by_name = {c["name"]: c["meanLuma"] for c in lod_views["captures"]}
     assert abs(luma_by_name["lod_sweep_near6"] - luma_by_name["lod_sweep_far14"]) < 6.0, luma_by_name
     return 0
