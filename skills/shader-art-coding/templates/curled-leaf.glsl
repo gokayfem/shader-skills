@@ -67,8 +67,10 @@ vec3 leafNormal(float u, float v) {
     const float e = 1e-3;
     vec3 du = leafPos(min(u + e, 1.0), v) - leafPos(max(u - e, 0.0), v);
     vec3 dv = leafPos(u, min(v + e, 1.0)) - leafPos(u, max(v - e, -1.0));
+    du *= inversesqrt(max(dot(du, du), 1e-12));
+    dv *= inversesqrt(max(dot(dv, dv), 1e-12));
     vec3 n = cross(du, dv);
-    return n * inversesqrt(max(dot(n, n), 1e-10));
+    return n * inversesqrt(max(dot(n, n), 1e-12));
 }
 
 // Fast venation & optics for indirect bounce rays and GPU baker (no Voronoi cell loops)
