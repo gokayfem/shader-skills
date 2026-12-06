@@ -18,6 +18,10 @@ float sdRoundBox(vec3 p, vec3 b, float r) {
     vec3 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
 }
+float sdTorus(vec3 p, vec2 t) {
+    vec2 q = vec2(length(p.xz) - t.x, p.y);
+    return length(q) - t.y;
+}
 float sdCylinder(vec3 p, float h, float r) {
     vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h);
     return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
@@ -87,6 +91,12 @@ vec3 shadePBR(vec3 n, vec3 v, vec3 l, vec3 albedo, float roughness, float metall
     vec3 F = fresnelSchlick(max(dot(n, v), 0.0), f0);
     vec3 diffuse = albedo * (1.0 - metallic) * (1.0 - F) * NoL;
     return diffuse + specularGGX(n, v, l, roughness, f0);
+}
+vec3 envBRDFApprox(vec3 f0, float NoV, float roughness) {
+    vec4 r = roughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float a = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
+    return f0 * ab.x + ab.y;
 }
 vec3 hemisphereLight(vec3 n, vec3 skyColor, vec3 groundColor) {
     return mix(groundColor, skyColor, 0.5 + 0.5 * n.y);
@@ -178,6 +188,7 @@ const float TIDE_LEVEL = 0.52;
 const float BOUNDARY_MODE = 2.0;
 const float SEDIMENT_RATE = 0.35;
 const float INIT_MODE = 0.0;
+const float CAM_VIEW = 0.0;
 
 const float INLET_GRAVITY = 9.81;
 const float INLET_X_MIN = -24.0;
@@ -311,37 +322,61 @@ vec4 sampleSim(sampler2D ch, vec2 xz) {
     return mix(a, b, f.y);
 }
 
+// Smooth 5-tap wetness read to remove 256x144 texel sawtooth along oblique shorelines.
+float sampleSmoothWet(vec2 xz) {
+    const float r = 0.20;
+    float w = 0.40 * sampleSim(iChannel0, xz).a;
+    w += 0.15 * sampleSim(iChannel0, xz + vec2(r, 0.0)).a;
+    w += 0.15 * sampleSim(iChannel0, xz - vec2(r, 0.0)).a;
+    w += 0.15 * sampleSim(iChannel0, xz + vec2(0.0, r)).a;
+    w += 0.15 * sampleSim(iChannel0, xz - vec2(0.0, r)).a;
+    return w;
+}
+
 float terrainHeight(vec2 xz) {
     float b = sampleSim(iChannel0, xz).r;
     float micro = (inletFbm(xz * 1.9) - 0.5) * 0.025 * smoothstep(2.1, 3.0, abs(xz.x));
-    return b + micro;
+    float tussock = (inletFbm(xz * 3.8) - 0.5) * 0.028 * smoothstep(0.42, 0.88, inletBankMask(xz)) * smoothstep(2.1, 3.2, abs(xz.x));
+    float riprapBump = (inletNoise(xz * 4.2) - 0.5) * 0.030 * (1.0 - smoothstep(1.2, 2.25, abs(xz.x))) * smoothstep(3.1, 3.8, abs(xz.y));
+    return b + micro + tussock + riprapBump;
 }
 
 float sdStructure(vec3 p, out int matId) {
     matId = 0;
-    // Dressed stone masonry cheek piers & sill apron anchored deep into the earth at x = 0
     float zSide = abs(p.z);
-    vec3 qPier = vec3(p.x, p.y - 0.35, zSide - 4.35);
-    float pier = sdRoundBox(qPier, vec3(1.22, 1.80, 1.32), 0.05);
-    float apron = sdBox(p - vec3(0.0, -0.90, 0.0), vec3(1.25, 0.55, 3.12));
-    float stone = min(pier, apron);
 
-    // Steel sluice gantry frame & lift screw
-    vec3 qPost = vec3(p.x, p.y - 1.40, zSide - 3.08);
-    float post = sdBox(qPost, vec3(0.14, 1.85, 0.14));
-    float beam = sdBox(p - vec3(0.0, 3.22, 0.0), vec3(0.22, 0.16, 3.35));
-    float screw = sdCylinder(p - vec3(0.0, 2.35, 0.0), 1.35, 0.055);
-    float cap = sdCylinder(p - vec3(0.0, 3.46, 0.0), 0.12, 0.24);
-    float frame = min(min(post, beam), min(screw, cap));
+    // Stepped ashlar masonry cheek piers, coping stones, wing-walls, and submerged sill apron
+    float mainPier = sdRoundBox(vec3(p.x, p.y - 0.35, zSide - 4.08), vec3(1.18, 1.78, 1.05), 0.04);
+    float pierCap  = sdRoundBox(vec3(p.x, p.y - 2.13, zSide - 4.08), vec3(1.24, 0.07, 1.11), 0.02);
+    float wingStep = sdRoundBox(vec3(p.x, p.y - 0.18, zSide - 5.65), vec3(1.16, 1.64, 0.62), 0.04);
+    float wingCap  = sdRoundBox(vec3(p.x, p.y - 1.82, zSide - 5.65), vec3(1.22, 0.06, 0.67), 0.02);
+    float wingTail = sdRoundBox(vec3(p.x, p.y - 0.10, zSide - 7.10), vec3(1.14, 1.56, 0.92), 0.04);
+    float apron    = sdBox(p - vec3(0.0, -0.90, 0.0), vec3(1.24, 0.55, 3.12));
+    float stone    = min(min(min(mainPier, pierCap), min(wingStep, wingCap)), min(wingTail, apron));
 
-    // Liftable steel sluice gate leaf
+    // Liftable steel sluice gate leaf with horizontal stiffener ribs & vertical side stiles
     float gBot = gateLeafBottomY(GATE_OPEN);
     float gMidY = gBot + 0.95;
-    vec3 qGate = p - vec3(0.0, gMidY, 0.0);
-    float leaf = sdBox(qGate, vec3(0.08, 0.95, 3.02));
-    float rib = sdBox(vec3(abs(p.x) - 0.09, mod(p.y - gBot + 0.2, 0.45) - 0.225, p.z), vec3(0.035, 0.035, 2.98));
+    float gTop = gBot + 1.85;
+    float screwTop = max(gTop + 0.25, 3.68);
+    float screwMid = 0.5 * (gTop + screwTop);
+    float screwHalf = 0.5 * (screwTop - gTop);
+
+    // Steel sluice gantry frame, top flanges, gearbox, rising lift screw & handwheel
+    float post     = sdBox(vec3(p.x, p.y - 1.40, zSide - 3.06), vec3(0.14, 1.85, 0.13));
+    float postFlg  = sdBox(vec3(abs(p.x) - 0.12, p.y - 1.40, zSide - 3.06), vec3(0.03, 1.85, 0.17));
+    float beam     = sdBox(p - vec3(0.0, 3.22, 0.0), vec3(0.22, 0.15, 3.35));
+    float beamFlg  = sdBox(p - vec3(0.0, 3.36, 0.0), vec3(0.27, 0.035, 3.38));
+    float gearbox  = sdRoundBox(p - vec3(0.0, 3.44, 0.0), vec3(0.24, 0.16, 0.24), 0.03);
+    float screw    = sdCylinder(p - vec3(0.0, screwMid, 0.0), screwHalf, 0.055);
+    float wheel    = sdTorus(vec3(p.x, p.y - 3.66, p.z), vec2(0.28, 0.035));
+    float frame    = min(min(min(post, postFlg), min(beam, beamFlg)), min(min(gearbox, screw), wheel));
+
+    float leaf = sdBox(p - vec3(0.0, gMidY, 0.0), vec3(0.075, 0.95, 3.01));
+    float rib = sdBox(vec3(abs(p.x) - 0.095, mod(p.y - gBot + 0.2, 0.45) - 0.225, p.z), vec3(0.035, 0.035, 2.98));
     rib = max(rib, abs(p.y - gMidY) - 0.88);
-    float gate = min(leaf, rib);
+    float stile = sdBox(vec3(abs(p.x) - 0.085, p.y - gMidY, zSide - 2.92), vec3(0.04, 0.95, 0.08));
+    float gate = min(min(leaf, rib), stile);
 
     float d = stone;
     matId = 1;
@@ -351,7 +386,7 @@ float sdStructure(vec3 p, out int matId) {
 }
 
 vec3 structureNormal(vec3 p) {
-    const float e = 0.015;
+    const float e = 0.014;
     int m;
     vec2 k = vec2(1.0, -1.0);
     return normalize(
@@ -363,7 +398,7 @@ vec3 structureNormal(vec3 p) {
 }
 
 vec3 terrainNormal(vec2 xz) {
-    const float e = 0.16;
+    const float e = 0.075;
     float hL = terrainHeight(xz - vec2(e, 0.0));
     float hR = terrainHeight(xz + vec2(e, 0.0));
     float hB = terrainHeight(xz - vec2(0.0, e));
@@ -386,7 +421,7 @@ vec3 waterNormal(vec2 xz, vec2 vel, float depth) {
     float eT = (sT.g > 0.004) ? sT.r + sT.g : eC;
     vec3 n = vec3(eL - eR, 2.0 * e, eB - eT);
     float speed = length(vel);
-    float rippleAmp = (0.002 + 0.009 * saturate(speed * 0.5)) * smoothstep(0.015, 0.14, depth);
+    float rippleAmp = (0.0025 + 0.010 * saturate(speed * 0.5)) * smoothstep(0.015, 0.14, depth);
     vec2 flowUv = xz - vel * (0.22 * iTime);
     vec2 warp = vec2(inletFbm(flowUv * 0.55 + 3.1), inletFbm(flowUv * 0.55 + 11.7)) - 0.5;
     vec2 wUv = flowUv + 0.35 * warp;
@@ -394,45 +429,81 @@ vec3 waterNormal(vec2 xz, vec2 vel, float depth) {
     vec4 w2 = waterWaveD(wUv, iTime * 1.7, vec2(-0.48, 0.88), 0.78, rippleAmp * 0.45, max(depth, 0.08), 0.05);
     vec4 w3 = waterWaveD(wUv, iTime * 2.1, vec2(0.31, -0.95), 0.52, rippleAmp * 0.30, max(depth, 0.08), 0.05);
     vec4 w4 = waterWaveD(wUv, iTime * 2.5, vec2(-0.85, -0.52), 0.36, rippleAmp * 0.22, max(depth, 0.08), 0.05);
-    n.x -= (w1.y + w2.y + w3.y + w4.y) * 0.55 + 0.018 * warp.x * smoothstep(0.02, 0.15, depth);
-    n.z -= (w1.z + w2.z + w3.z + w4.z) * 0.55 + 0.018 * warp.y * smoothstep(0.02, 0.15, depth);
+    n.x -= (w1.y + w2.y + w3.y + w4.y) * 0.55 + 0.020 * warp.x * smoothstep(0.02, 0.15, depth);
+    n.z -= (w1.z + w2.z + w3.z + w4.z) * 0.55 + 0.020 * warp.y * smoothstep(0.02, 0.15, depth);
     return normalize(n);
 }
 
-vec3 shadeBedMaterial(vec3 p, vec3 n, vec4 st, float sunVis) {
+vec3 shadeBedMaterial(vec3 p, vec3 n, vec3 v, vec4 st, float sunVis) {
     vec2 xz = p.xz;
     float bank = inletBankMask(xz);
     float baseBed = inletBed(xz);
     float delta = st.r - baseBed;
-    float wet = st.a;
 
-    vec3 mudCol = srgbToLinear(vec3(0.24, 0.21, 0.16));
-    vec3 sandCol = srgbToLinear(vec3(0.56, 0.49, 0.36));
-    vec3 marshCol = srgbToLinear(vec3(0.18, 0.27, 0.11));
-    vec3 stoneCol = srgbToLinear(vec3(0.38, 0.37, 0.34));
+    // Smooth wet mask with organic micro-porosity perturbation so bank edge reads naturally
+    float wetRaw = sampleSmoothWet(xz);
+    float wet = saturate(wetRaw + (inletFbm(xz * 3.4) - 0.5) * 0.14 * smoothstep(0.02, 0.20, wetRaw) * (1.0 - smoothstep(0.75, 0.98, wetRaw)));
 
-    float grain = inletFbm(xz * 1.3);
-    vec3 bedAlb = mix(mudCol, sandCol, smoothstep(0.35, 0.85, grain) * 0.55);
-    float grassMask = smoothstep(0.45, 0.90, bank) * smoothstep(0.12, 0.42, st.r) * smoothstep(2.2, 3.5, abs(xz.x));
-    bedAlb = mix(bedAlb, marshCol * (0.8 + 0.4 * grain), grassMask);
+    // Heterolithic laminated muddy creek strata & drainage rills
+    float strataWarp = inletFbm(xz * 0.75);
+    float strata = 0.5 + 0.5 * sin(p.y * 26.0 + 4.2 * strataWarp);
+    float rills = smoothstep(0.32, 0.65, abs(inletFbm(xz * 1.65 + vec2(0.0, xz.x * 0.32)) - 0.5) * 2.0);
+    float grain = inletFbm(xz * 1.4);
 
-    // Subtle weir masonry blend
-    float weirMask = 1.0 - smoothstep(1.3, 2.3, abs(xz.x));
-    bedAlb = mix(bedAlb, stoneCol * (0.88 + 0.22 * inletNoise(xz * 3.0)), weirMask);
+    vec3 darkClay  = srgbToLinear(vec3(0.17, 0.14, 0.11));
+    vec3 siltLayer = srgbToLinear(vec3(0.35, 0.30, 0.22));
+    vec3 sandCol   = srgbToLinear(vec3(0.60, 0.51, 0.35));
+    vec3 mudCol = mix(darkClay, siltLayer, 0.45 * strata + 0.35 * rills);
+    vec3 bedAlb = mix(mudCol, sandCol, smoothstep(0.40, 0.85, grain) * 0.48);
 
-    // Erosion/deposition color cue when bed evolved
-    bedAlb = mix(bedAlb, srgbToLinear(vec3(0.68, 0.58, 0.38)), smoothstep(0.015, 0.12, delta) * 0.65);
-    bedAlb = mix(bedAlb, srgbToLinear(vec3(0.14, 0.13, 0.12)), smoothstep(0.015, 0.12, -delta) * 0.55);
+    // Multi-scale Spartina saltmarsh tussocks + golden dry wrack line
+    float tussock = inletFbm(xz * 2.4);
+    float blades = inletNoise(vec2(xz.x * 11.0, xz.y * 17.0));
+    vec3 marshDeep = srgbToLinear(vec3(0.13, 0.22, 0.08));
+    vec3 marshTip  = srgbToLinear(vec3(0.28, 0.36, 0.13));
+    vec3 wrackCol  = srgbToLinear(vec3(0.46, 0.39, 0.21));
+    vec3 marshCol = mix(marshDeep, marshTip, 0.55 * tussock + 0.45 * blades);
+    float wrackBand = smoothstep(0.32, 0.52, bank) * (1.0 - smoothstep(0.55, 0.82, bank));
+    marshCol = mix(marshCol, wrackCol, wrackBand * smoothstep(0.45, 0.75, tussock) * 0.65);
 
-    // Wetness darkens porous sediment and lowers roughness
-    bedAlb *= mix(1.0, 0.46, wet);
-    float rough = mix(0.88, 0.18, wet);
-    rough = mix(rough, 0.92, grassMask * (1.0 - wet));
+    float grassMask = smoothstep(0.42, 0.86, bank) * smoothstep(0.10, 0.38, st.r) * smoothstep(2.1, 3.2, abs(xz.x));
+    bedAlb = mix(bedAlb, marshCol, grassMask);
 
-    vec3 skyFill = hemisphereLight(n, vec3(0.28, 0.42, 0.62), vec3(0.10, 0.09, 0.07));
-    vec3 sunCol = vec3(2.4, 2.2, 1.9);
-    vec3 direct = shadePBR(n, normalize(vec3(0.0, 1.0, 0.0)), SUN_DIR, bedAlb, rough, 0.0) * sunCol * sunVis;
-    return bedAlb * skyFill + direct;
+    // Riprap / dressed stone revetment on the weir embankment (|x| < 2.2) instead of flat grey ramp
+    float weirMask = 1.0 - smoothstep(1.2, 2.35, abs(xz.x));
+    float riprapCell = inletNoise(xz * 4.2 + vec2(0.0, floor(xz.x * 2.8) * 0.35));
+    float riprapFine = inletNoise(xz * 13.0);
+    float mortar = smoothstep(0.08, 0.24, abs(fract(xz.x * 1.5) - 0.5)) * smoothstep(0.08, 0.24, abs(fract(xz.y * 1.2) - 0.5));
+    vec3 stoneLight = srgbToLinear(vec3(0.46, 0.44, 0.40));
+    vec3 stoneDark  = srgbToLinear(vec3(0.22, 0.21, 0.19));
+    vec3 riprapCol = mix(stoneDark, stoneLight, 0.28 + 0.48 * riprapCell + 0.20 * riprapFine) * (0.74 + 0.26 * mortar);
+    float shoulderTurf = smoothstep(7.5, 13.5, abs(xz.y)) * smoothstep(1.3, 2.2, abs(xz.x)) * 0.45;
+    riprapCol = mix(riprapCol, marshCol, shoulderTurf);
+    bedAlb = mix(bedAlb, riprapCol, weirMask);
+
+    // High-frequency micro-normal perturbation so close-up riprap, mud rills, and marsh turf read crisply
+    vec2 microGrad = vec2(
+        inletNoise(xz * 9.5 + vec2(0.04, 0.0)) - inletNoise(xz * 9.5 - vec2(0.04, 0.0)),
+        inletNoise(xz * 9.5 + vec2(0.0, 0.04)) - inletNoise(xz * 9.5 - vec2(0.0, 0.04))
+    );
+    float microStrength = mix(0.22, 0.42, max(grassMask, weirMask)) * (1.0 - 0.6 * wet);
+    n = normalize(n - vec3(microGrad.x, 0.0, microGrad.y) * microStrength);
+
+    // Scour clay exposure vs prograding golden-buff foreset sandbar deposit
+    bedAlb = mix(bedAlb, srgbToLinear(vec3(0.72, 0.60, 0.38)), smoothstep(0.012, 0.12, delta) * 0.78);
+    bedAlb = mix(bedAlb, srgbToLinear(vec3(0.11, 0.10, 0.09)), smoothstep(0.012, 0.14, -delta) * 0.65);
+
+    // Wetness darkens porous mud/sand & lowers roughness for realistic wet-bank sheen
+    bedAlb *= mix(1.0, 0.40, wet);
+    float rough = mix(0.88, 0.14, wet);
+    rough = mix(rough, 0.94, grassMask * (1.0 - wet));
+
+    float NoV = max(dot(n, v), 0.02);
+    vec3 skyFill = hemisphereLight(n, vec3(0.30, 0.45, 0.65), vec3(0.10, 0.09, 0.07));
+    vec3 sunCol = vec3(2.45, 2.22, 1.90);
+    vec3 direct = shadePBR(n, v, SUN_DIR, bedAlb, rough, 0.0) * sunCol * sunVis;
+    vec3 envSpec = envBRDFApprox(vec3(0.04), NoV, rough) * simpleSky(reflect(-v, n), SUN_DIR) * wet * 0.65;
+    return bedAlb * skyFill + direct + envSpec;
 }
 
 vec3 shadeStructure(vec3 p, vec3 rd, int matId) {
@@ -442,57 +513,68 @@ vec3 shadeStructure(vec3 p, vec3 rd, int matId) {
     float rough = 0.65;
     float metal = 0.0;
     if (matId == 1) {
-        // Ashlar masonry blocks + subtle tide waterline mark from TIDE_LEVEL
-        float joints = smoothstep(0.02, 0.05, abs(fract(p.y * 2.2) - 0.5))
-                     * smoothstep(0.02, 0.05, abs(fract((p.x + p.z) * 1.1) - 0.5));
+        // Ashlar stone blocks, recessed mortar joints, waterline algae, and TIDE_LEVEL mark
+        float row = floor(p.y * 2.2);
+        float joints = smoothstep(0.02, 0.06, abs(fract(p.y * 2.2) - 0.5))
+                     * smoothstep(0.02, 0.06, abs(fract((p.x + p.z) * 1.1 + 0.5 * row) - 0.5));
         float blockNoise = inletNoise(p.xz * 3.2 + p.y * 2.0);
-        alb = srgbToLinear(vec3(0.42, 0.41, 0.38)) * (0.82 + 0.24 * blockNoise) * (0.72 + 0.28 * joints);
-        float tideMark = 1.0 - smoothstep(0.0, 0.04, abs(p.y - TIDE_LEVEL));
+        alb = srgbToLinear(vec3(0.46, 0.44, 0.40)) * (0.80 + 0.28 * blockNoise) * (0.68 + 0.32 * joints);
+        float algae = (1.0 - smoothstep(0.15, 0.78, p.y)) * (0.45 + 0.55 * inletNoise(p.xz * 4.5 + p.y * 3.0));
+        alb = mix(alb, srgbToLinear(vec3(0.15, 0.22, 0.12)), algae * 0.52);
+        float tideMark = 1.0 - smoothstep(0.0, 0.035, abs(p.y - TIDE_LEVEL));
         if (p.x < -0.2 && abs(p.z) < 3.4) {
-            alb = mix(alb, srgbToLinear(vec3(0.18, 0.48, 0.52)), tideMark * 0.55);
+            alb = mix(alb, srgbToLinear(vec3(0.16, 0.46, 0.50)), tideMark * 0.55);
         }
-        rough = 0.82;
+        rough = mix(0.84, 0.38, algae * 0.5);
     } else if (matId == 2) {
-        alb = srgbToLinear(vec3(0.14, 0.17, 0.19));
-        rough = 0.48;
-        metal = 0.72;
+        // Painted structural steel gantry & bronze lift screw
+        float isScrew = step(length(p.xz), 0.09) * step(p.y, 3.55);
+        alb = mix(srgbToLinear(vec3(0.24, 0.29, 0.33)), srgbToLinear(vec3(0.58, 0.45, 0.24)), isScrew);
+        rough = mix(0.36, 0.28, isScrew);
+        metal = mix(0.75, 0.90, isScrew);
     } else {
-        alb = srgbToLinear(vec3(0.18, 0.24, 0.27));
-        rough = 0.42;
-        metal = 0.80;
+        // Sluice gate leaf: brushed gunmetal steel with subtle lower-edge water patina
+        float patina = 1.0 - smoothstep(0.0, 0.55, p.y - gateLeafBottomY(GATE_OPEN));
+        alb = mix(srgbToLinear(vec3(0.28, 0.34, 0.38)), srgbToLinear(vec3(0.34, 0.24, 0.16)), patina * 0.45);
+        rough = mix(0.34, 0.52, patina * 0.5);
+        metal = 0.82;
     }
-    vec3 skyFill = hemisphereLight(n, vec3(0.28, 0.42, 0.62), vec3(0.09, 0.09, 0.08));
-    vec3 col = alb * (1.0 - metal * 0.6) * skyFill + shadePBR(n, v, SUN_DIR, alb, rough, metal) * vec3(2.3, 2.1, 1.85);
+
+    float NoV = max(dot(n, v), 0.02);
+    vec3 f0 = mix(vec3(0.04), alb, metal);
+    vec3 skyFill = hemisphereLight(n, vec3(0.32, 0.46, 0.66), vec3(0.10, 0.10, 0.09));
+    vec3 envSpec = envBRDFApprox(f0, NoV, rough) * simpleSky(reflect(rd, n), SUN_DIR);
+    vec3 col = alb * (1.0 - metal * 0.65) * skyFill
+             + shadePBR(n, v, SUN_DIR, alb, rough, metal) * vec3(2.45, 2.22, 1.90)
+             + envSpec * (0.45 + 0.55 * metal);
     return col;
 }
 
 float marchShadow(vec3 ro, vec3 rd) {
-    float t = 0.12;
+    float t = 0.10;
     float vis = 1.0;
-    for (int i = 0; i < 18; i++) {
+    for (int i = 0; i < 20; i++) {
         vec3 p = ro + rd * t;
         if (abs(p.x) > 24.0 || abs(p.z) > 16.0 || p.y > 4.2) break;
         int m;
         float d = sdStructure(p, m);
         float hb = terrainHeight(p.xz);
         float h = min(d, p.y - hb);
-        if (h < 0.01) return 0.15;
-        vis = min(vis, 8.0 * h / t);
+        if (h < 0.01) return 0.16;
+        vis = min(vis, 7.0 * h / t);
         t += clamp(h, 0.08, 0.65);
     }
-    return clamp(vis, 0.15, 1.0);
+    return clamp(vis, 0.16, 1.0);
 }
 
 vec3 debugColor(vec2 xz, vec4 st, vec4 dg) {
 #if DEBUG_MODE == 1
-    // Water depth & surface contour
     float h = st.g;
     float contour = 1.0 - smoothstep(0.01, 0.04, abs(fract((st.r + h) * 4.0) - 0.5));
     vec3 ramp = mix(vec3(0.06, 0.08, 0.12), vec3(0.05, 0.45, 0.72), smoothstep(0.0, 0.5, h));
     ramp = mix(ramp, vec3(0.25, 0.92, 0.85), smoothstep(0.5, 1.6, h));
     return mix(ramp, vec3(1.0), contour * step(0.005, h) * 0.35);
 #elif DEBUG_MODE == 2
-    // Velocity & speed
     vec2 v = dg.rg;
     float spd = length(v);
     vec3 dirCol = vec3(0.5 + 0.5 * clamp(v.x / 2.5, -1.0, 1.0),
@@ -500,7 +582,6 @@ vec3 debugColor(vec2 xz, vec4 st, vec4 dg) {
                        clamp(spd / 3.0, 0.0, 1.0));
     return mix(vec3(0.05, 0.06, 0.08), dirCol, smoothstep(0.005, 0.02, st.g));
 #elif DEBUG_MODE == 3
-    // Bed elevation & erosion delta
     float b = st.r;
     float delta = b - inletBed(xz);
     float contour = 1.0 - smoothstep(0.01, 0.04, abs(fract(b * 2.5) - 0.5));
@@ -509,7 +590,6 @@ vec3 debugColor(vec2 xz, vec4 st, vec4 dg) {
     base = mix(base, vec3(0.15, 0.85, 0.95), smoothstep(0.01, 0.15, delta));
     return mix(base, vec3(0.05), contour * 0.35);
 #elif DEBUG_MODE == 4
-    // Wetness & sediment concentration
     float conc = (st.g > 0.005) ? saturate(st.b / max(st.g, 0.02) * 8.0) : 0.0;
     return vec3(conc * 1.1, 0.25 * st.a + 0.45 * conc, st.a);
 #else
@@ -525,19 +605,16 @@ vec3 renderPlanDiagnostic(vec2 fragCoord) {
     float zc = inletCenterZ(xz.x);
     vec3 col = mix(vec3(0.12, 0.14, 0.12), vec3(0.05, 0.38, 0.62), smoothstep(0.002, 0.8, st.g));
     col += vec3(0.85, 0.55, 0.15) * saturate(st.b * 25.0);
-    // Centerline & weir markers
     float centerLine = 1.0 - smoothstep(0.12, 0.26, abs(xz.y - zc));
     col = mix(col, vec3(0.9, 0.9, 0.2), centerLine * 0.55);
     float gateLine = 1.0 - smoothstep(0.18, 0.35, abs(xz.x));
     vec3 gateCol = mix(vec3(0.95, 0.2, 0.2), vec3(0.2, 0.95, 0.4), GATE_OPEN);
     col = mix(col, gateCol, gateLine * step(abs(xz.y), 3.5));
-    // 3 probes at x = 3, 10, 18
     for (int i = 0; i < 3; i++) {
         float px = (i == 0) ? 3.0 : ((i == 1) ? 10.0 : 18.0);
         float d = length(xz - vec2(px, inletCenterZ(px)));
         col = mix(col, vec3(1.0, 0.95, 0.95), 1.0 - smoothstep(0.45, 0.70, d));
     }
-    // Top bar telemetry encoding GATE_OPEN, TIDE_LEVEL, BOUNDARY_MODE, SEDIMENT_RATE, INIT_MODE
     if (uv.y > 0.95) {
         float slot = uv.x * 5.0;
         float val = (slot < 1.0) ? GATE_OPEN
@@ -552,30 +629,35 @@ vec3 renderPlanDiagnostic(vec2 fragCoord) {
     return col;
 }
 
+vec3 exteriorEstuary(vec3 ro, vec3 rd, vec3 horizonCol) {
+    vec3 col = simpleSky(rd, SUN_DIR);
+    if (rd.y < -0.002) {
+        float tFlat = (0.75 - ro.y) / rd.y;
+        if (tFlat > 0.0) {
+            vec2 extXZ = ro.xz + rd.xz * tFlat;
+            float grass = 0.72 + 0.36 * inletFbm(extXZ * 0.35);
+            vec3 extMarsh = srgbToLinear(vec3(0.15, 0.22, 0.09)) * grass * 0.70;
+            float distFade = exp(-0.018 * tFlat);
+            col = mix(horizonCol, extMarsh, distFade);
+        }
+    }
+    return col;
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 #if DEBUG_MODE == 5
     fragColor = vec4(linearToSrgb(tonemapAgX(renderPlanDiagnostic(fragCoord))), 1.0);
     return;
 #endif
     vec2 uv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;
-    vec3 ro = vec3(-14.5, 5.8, 11.8);
-    vec3 ta = vec3(4.5, 0.25, -0.5);
+    vec3 ro = (CAM_VIEW >= 0.5) ? vec3(8.4, 3.85, 5.2) : vec3(-14.5, 5.8, 11.8);
+    vec3 ta = (CAM_VIEW >= 0.5) ? vec3(0.6, 0.15, -0.3) : vec3(4.5, 0.25, -0.5);
+    float focal = (CAM_VIEW >= 0.5) ? 1.85 : 1.85;
     mat3 cam = cameraMatrix(ro, ta, 0.0);
-    vec3 rd = cameraRay(cam, uv, 1.85);
+    vec3 rd = cameraRay(cam, uv, focal);
 
     vec3 horizonCol = simpleSky(normalize(vec3(rd.x, max(rd.y, 0.02), rd.z)), SUN_DIR);
-    vec3 col = simpleSky(rd, SUN_DIR);
-    // Exterior coastal marsh horizon for grazing downward rays beyond the sim domain
-    if (rd.y < -0.002) {
-        float tFlat = (0.55 - ro.y) / rd.y;
-        if (tFlat > 0.0) {
-            vec2 extXZ = ro.xz + rd.xz * tFlat;
-            float grass = 0.75 + 0.35 * inletFbm(extXZ * 0.35);
-            vec3 extMarsh = srgbToLinear(vec3(0.16, 0.23, 0.10)) * grass * 0.65;
-            float distFade = exp(-0.012 * tFlat);
-            col = mix(horizonCol, extMarsh, distFade);
-        }
-    }
+    vec3 col = exteriorEstuary(ro, rd, horizonCol);
 
     vec3 boxCenter = vec3(0.0, 0.5 * (DOMAIN_HY_MIN + DOMAIN_HY_MAX), 0.0);
     vec3 boxHalf = vec3(24.0, 0.5 * (DOMAIN_HY_MAX - DOMAIN_HY_MIN), 16.0);
@@ -642,7 +724,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 #else
             vec3 n = terrainNormal(p.xz);
             float vis = marchShadow(p + n * 0.04, SUN_DIR);
-            col = shadeBedMaterial(p, n, st, vis);
+            col = shadeBedMaterial(p, n, -rd, st, vis);
 #endif
         } else if (hitKind == 3) {
 #if DEBUG_MODE >= 1 && DEBUG_MODE <= 4
@@ -659,45 +741,46 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             float F = fresnelDielectric(cosI, 1.0, 1.333);
             vec3 reflDir = reflect(rd, nw);
             vec3 reflCol = simpleSky(reflDir, SUN_DIR)
-                         + specularGGX(nw, -rd, SUN_DIR, 0.04, vec3(0.02)) * vec3(2.8, 2.5, 2.1);
+                         + specularGGX(nw, -rd, SUN_DIR, 0.035, vec3(0.02)) * vec3(3.1, 2.75, 2.25);
 
             vec3 refrDir = refract(rd, nw, 1.0 / 1.333);
             float pathLen = st.g / max(-refrDir.y, 0.22);
             vec3 bedPos = p + refrDir * pathLen;
             vec4 bedSt = sampleSim(iChannel0, bedPos.xz);
             vec3 bedN = terrainNormal(bedPos.xz);
-            vec3 bedCol = shadeBedMaterial(bedPos, bedN, bedSt, 0.85);
-            float caust = causticLace(bedPos.xz * 1.4, iTime * 1.2, 0.06);
-            bedCol *= 1.0 + 0.45 * caust * exp(-0.8 * pathLen);
+            vec3 bedCol = shadeBedMaterial(bedPos, bedN, -refrDir, bedSt, 0.85);
+            float caust = causticLace(bedPos.xz * 1.45, iTime * 1.3, 0.05);
+            bedCol *= 1.0 + 0.65 * caust * exp(-0.75 * pathLen);
 
-            float sedConc = (st.g > 0.005) ? saturate(st.b / max(st.g, 0.02) * (1.2 + 0.8 * SEDIMENT_RATE)) : 0.0;
-            vec3 ext = mix(vec3(0.75, 0.28, 0.22), vec3(1.4, 1.5, 2.2), sedConc);
+            float sedConc = (st.g > 0.005) ? saturate(st.b / max(st.g, 0.02) * (1.5 + 1.0 * SEDIMENT_RATE)) : 0.0;
+            vec3 ext = mix(vec3(1.45, 0.42, 0.32), vec3(1.85, 1.95, 2.95), sedConc);
             vec3 trans = beerTransmittance(ext, pathLen);
-            vec3 inScatter = mix(vec3(0.04, 0.16, 0.19), vec3(0.36, 0.28, 0.17), sedConc) * (1.0 - trans);
+            vec3 inScatter = mix(vec3(0.03, 0.22, 0.24), vec3(0.46, 0.31, 0.14), sedConc) * (1.0 - trans);
             vec3 refrCol = bedCol * trans + inScatter;
 
-            // Bore & turbulence foam (fade cleanly at shoreline)
+            // Bore, sluice jet, & hydraulic jump aerated foam
             float spd = length(dg.rg);
             float shoreAlpha = smoothstep(0.003, 0.032, st.g);
-            float slopeFoam = smoothstep(0.22, 0.60, length(nw.xz));
-            float velFoam = smoothstep(1.3, 2.8, spd) * smoothstep(0.015, 0.12, st.g);
-            float foamTex = smoothstep(0.35, 0.72, inletFbm(p.xz * 2.2 - dg.rg * iTime * 0.4));
-            float foam = saturate((0.55 * velFoam + 0.65 * slopeFoam) * (0.45 + 0.55 * foamTex)) * shoreAlpha;
+            float slopeFoam = smoothstep(0.18, 0.50, length(nw.xz));
+            float velFoam = smoothstep(0.95, 2.4, spd) * smoothstep(0.015, 0.12, st.g);
+            float jetFoam = (1.0 - smoothstep(0.6, 4.2, abs(p.x))) * smoothstep(0.6, 1.8, spd);
+            float foamTex = smoothstep(0.30, 0.72, inletFbm(p.xz * 2.4 - dg.rg * iTime * 0.45));
+            float foam = saturate((0.60 * velFoam + 0.75 * slopeFoam + 0.55 * jetFoam) * (0.42 + 0.58 * foamTex)) * shoreAlpha;
 
             vec3 watCol = mix(refrCol, reflCol, F);
-            watCol = mix(watCol, vec3(0.86, 0.90, 0.92), foam * 0.75);
+            watCol = mix(watCol, vec3(0.90, 0.93, 0.95), foam * 0.85);
             col = mix(bedCol, watCol, shoreAlpha);
 #endif
         }
 
         if (hitKind != 0) {
-            float fog = 1.0 - exp(-0.00025 * t * t);
-            col = mix(col, horizonCol, fog * 0.55);
+            float fog = 1.0 - exp(-0.00038 * t * t);
+            col = mix(col, horizonCol, fog * 0.62);
         }
     }
 
     // Keep discrete mode uniforms active across DEBUG_MODE 0 without visual shift.
-    col += vec3(1e-6 * (BOUNDARY_MODE + INIT_MODE + SEDIMENT_RATE));
+    col += vec3(1e-6 * (BOUNDARY_MODE + INIT_MODE + SEDIMENT_RATE + CAM_VIEW));
 
     col *= 1.05;
     col = tonemapAgX(col);

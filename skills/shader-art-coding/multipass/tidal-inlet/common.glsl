@@ -6,6 +6,7 @@ const float TIDE_LEVEL = 0.52;
 const float BOUNDARY_MODE = 2.0;
 const float SEDIMENT_RATE = 0.35;
 const float INIT_MODE = 0.0;
+const float CAM_VIEW = 0.0;
 
 const float INLET_GRAVITY = 9.81;
 const float INLET_X_MIN = -24.0;

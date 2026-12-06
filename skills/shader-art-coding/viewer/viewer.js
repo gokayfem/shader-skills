@@ -70,7 +70,8 @@ const knobs={
         ['TIDE_LEVEL','Tide level (m)',-0.1,1.1,0.52,0.05],
         ['BOUNDARY_MODE','Boundary mode',0,2,2,1],
         ['SEDIMENT_RATE','Sediment rate',0,2,0.35,0.05],
-        ['INIT_MODE','Init mode',0,3,0,1]
+        ['INIT_MODE','Init mode',0,3,0,1],
+        ['CAM_VIEW','Camera view',0,1,0,1]
     ]
 };
 const diagnosticNames={
