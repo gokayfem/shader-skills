@@ -1,0 +1,35 @@
+{
+  "kind": "custom",
+  "title": "Forest LOD Benchmark",
+  "seed": 1337,
+  "time": 0.0,
+  "paths": ["still", "strafe", "wind-only", "disocclusion", "cut"],
+  "defaultPath": "still",
+  "modes": [0, 1, 2, 3, 4, 5],
+  "modeNames": {
+    "0": "Final beauty",
+    "1": "Silhouette / coverage mask",
+    "2": "World normals",
+    "3": "LOD band / rep ID",
+    "4": "Luminance shimmer error",
+    "5": "Disocclusion mask"
+  },
+  "knobs": [],
+  "cameraRig": {
+    "heroRo": [0.0, 2.8, -22.0],
+    "heroTa": [0.0, 4.9, 12.0],
+    "fov": 45,
+    "roll": 0,
+    "strafeAmp": [3.4, 0.25, 0.0],
+    "strafeFreq": 1.15,
+    "disoccludeStart": [-2.8, 2.5, -20.5],
+    "disoccludeEnd": [4.6, 3.2, -18.0],
+    "cutB": {
+      "ro": [7.2, 5.1, -14.0],
+      "ta": [-2.2, 4.8, 16.0],
+      "fov": 48
+    },
+    "near": 0.2,
+    "far": 260.0
+  }
+}

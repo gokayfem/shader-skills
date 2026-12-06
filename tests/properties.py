@@ -450,4 +450,63 @@ PROPERTIES = [
         int f = 0;
         if (abs(i[0][0] - 1.0) + abs(i[1][1] - 1.0) + abs(i[2][2] - 1.0) + abs(i[0][1]) + abs(i[0][2]) + abs(i[1][2]) > 1e-3) f |= 1;
         return f;""", {"1": 0.002}),   # degenerate when looking straight up/down
+    ("temporal projection/reprojection round-trip", """
+        vec3 ro = (a.xyz - 0.5) * 6.0;
+        vec3 fwd = normalize(b.xyz - 0.5 + vec3(0.0, 0.0, 1e-3));
+        if (abs(fwd.y) > 0.95) fwd = normalize(vec3(fwd.x, 0.2, fwd.z + 0.3));
+        mat3 cam = cameraMatrix(ro, ro + fwd * 3.0, 0.0);
+        float focal = 1.2 + 1.5 * a.w;
+        float aspect = 1.2 + 0.8 * b.w;
+        vec3 p = ro + cam * vec3((a.xy - 0.5) * 1.4, 0.4 + 8.0 * b.z);
+        vec3 proj = temporalProjectUV(p, ro, cam, focal, aspect);
+        vec3 back = temporalUnprojectZ(proj.xy, proj.z, ro, cam, focal, aspect);
+        int f = 0;
+        if (proj.z <= 0.0) f |= 1;
+        if (length(back - p) > 1e-3) f |= 2;
+        vec3 behind = ro - cam[2] * (0.2 + a.w);
+        if (temporalProjectUV(behind, ro, cam, focal, aspect).z > 0.0) f |= 4;
+        return f;""", {}),
+    ("virtual reflection hit preserves planar reflection symmetry", """
+        vec3 ro = vec3((a.xy - 0.5) * 4.0, 1.0 + 3.0 * a.z);
+        vec3 hit = vec3((b.xy - 0.5) * 4.0, (a.w - 0.5) * 2.0);
+        vec3 n = normalize(vec3(a.x - 0.5, 1.0 + b.z, b.y - 0.5));
+        float reflLen = 0.2 + 6.0 * b.w;
+        vec3 v = normalize(hit - ro);
+        vec3 rDir = reflect(v, n);
+        vec3 reflPos = hit + rDir * reflLen;
+        vec3 virt = temporalVirtualReflectionHit(ro, hit, reflLen);
+        vec3 mirrored = reflPos - 2.0 * dot(reflPos - hit, n) * n;
+        int f = 0;
+        if (length(virt - mirrored) > 2e-4) f |= 1;
+        if (abs(length(virt - hit) - reflLen) > 2e-4) f |= 2;
+        if (length(temporalVirtualReflectionHit(ro, hit, 0.0) - hit) > 1e-5) f |= 4;
+        if (temporalReflectionValid(0.2, reflLen, 0.05) || !temporalReflectionValid(0.01, reflLen, 0.05)) f |= 8;
+        return f;""", {}),
+    ("temporal history weight and age bounds", """
+        float prevAge = a.x * 80.0;
+        float maxAge = 8.0 + 32.0 * a.y;
+        float minAlpha = clamp(a.z * 0.5, 0.01, 0.9);
+        bool valid = b.x > 0.3;
+        bool reset = b.y > 0.7;
+        float age = temporalHistoryAge(prevAge, valid, reset, maxAge);
+        float w = temporalBlendWeight(age, minAlpha, valid, reset);
+        int f = 0;
+        if (isnan(age) || age < 1.0 || age > maxAge + 1e-5) f |= 1;
+        if (isnan(w) || w < minAlpha - 1e-5 || w > 1.0 + 1e-5) f |= 2;
+        if ((reset || !valid) && (age != 1.0 || w != 1.0)) f |= 4;
+        vec3 hdr = b.xyz * 8.0;
+        vec3 rec = temporalToneExpand(temporalToneCompress(hdr));
+        if (length(rec - hdr) > 2e-4) f |= 8;
+        return f;""", {}),
+    ("temporal depth validity and feature rejection", """
+        float d = 0.5 + 25.0 * a.x;
+        float rel = 0.08, absT = 0.05;
+        int f = 0;
+        if (!temporalDepthValid(d, d * 1.02, rel, absT)) f |= 1;
+        if (temporalDepthValid(d, d * 1.4 + 0.5, rel, absT)) f |= 2;
+        if (temporalDepthValid(d, -1.0, rel, absT) || temporalDepthValid(-1.0, d, rel, absT)) f |= 4;
+        if (!temporalDepthValid(-1.0, -1.0, rel, absT)) f |= 8;
+        if (!temporalFeatureValid(2.0, 2.0) || temporalFeatureValid(2.0, 3.0)) f |= 16;
+        if (!temporalInBounds(vec2(0.5)) || temporalInBounds(vec2(-0.01, 0.5)) || temporalInBounds(vec2(1.01, 0.5))) f |= 32;
+        return f;""", {}),
 ]

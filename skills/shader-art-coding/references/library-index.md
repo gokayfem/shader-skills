@@ -32,6 +32,7 @@ Tags: **exact** is a true Euclidean distance, safe for blending, AO, shadows and
 - [volume](#volume) - participating media (fog, smoke, clouds, haze)
 - [atmosphere](#atmosphere) - skies and sun
 - [post](#post) - antialiasing helpers, supersampling offsets, lens effects, grain and dithering, all single-pass
+- [temporal](#temporal) - pinhole reprojection, virtual reflection hits, disocclusion validity, and history clamping/accumulation
 - [debug](#debug) - visualize intermediate fields
 
 ## common
@@ -335,6 +336,27 @@ post: antialiasing helpers, supersampling offsets, lens effects, grain and dithe
 - `float vignette(vec2 uv, float focal)` - Natural (cos^4) vignette for a pinhole camera: uv is the screen point, focal the camera focal length. Wider lenses vignette more. Multiply HDR color before tonemapping. *Use: photographic falloff, framing, cinematic looks.*
 - `vec3 filmGrain(vec3 col, float amount, float n)` - Signal-dependent film grain: noise grows with sqrt(intensity), as photon noise does. n should be zero-mean noise (e.g. hash13(vec3(fragCoord, iFrame)) * 2 - 1). Apply in linear HDR before tonemapping. *Use: filmic texture, hiding banding, analog looks.*
 - `vec3 ditherTPDF(vec2 fragCoord, int frame)` - Triangular-PDF dither of +-1 LSB for 8-bit output. Add AFTER linearToSrgb, right before writing fragColor. *Use: removing banding in skies, fog, vignettes and dark gradients.*
+
+## temporal
+
+temporal: pinhole reprojection, virtual reflection hits, disocclusion validity, and history clamping/accumulation. Target: GLSL ES 3.00 (Shadertoy / WebGL2). Original MIT implementations informed by SamG-Coder and 0beqz.
+
+- `vec3 temporalProjectUV(vec3 worldPos, vec3 ro, mat3 cam, float focal, float aspect)` - Project a world-space point into normalized texture UV [0,1]^2 and positive forward depth z. Returns vec3(texUv, forwardDepth); forwardDepth <= 0 means the point is behind the camera. *Use: temporal reprojection, motion vectors, shadow/reflection validation.*
+- `vec3 temporalUnprojectZ(vec2 texUv, float forwardDepth, vec3 ro, mat3 cam, float focal, float aspect)` - Reconstruct a world-space point from normalized texture UV [0,1]^2 and positive forward depth z. Exact inverse of temporalProjectUV for points with forwardDepth > 0. *Use: reconstructing world/previous positions from a depth buffer.*
+- `vec3 temporalProjectDirection(vec3 rd, mat3 cam, float focal, float aspect)` - Project an infinitely distant ray direction (e.g. sky) into normalized texture UV [0,1]^2. Returns vec3(texUv, dot(rd, cam[2])); z <= 0 means the direction is behind the camera. *Use: reprojecting sky pixels and infinitely distant backgrounds.*
+- `vec3 temporalVirtualReflectionHit(vec3 ro, vec3 hitPos, float reflRayLen)` - Virtual 3D hit position for specular reflection reprojection using reflected ray length. Places the virtual image at hitPos + normalize(hitPos - ro) * reflRayLen, which equals the mirror reflection of (hitPos + reflect(V, n) * reflRayLen) across the tangent plane at hitPos. *Use: planar water reflections, wet slate reflections, glossy mirror reprojection.*
+- `bool temporalReflectionValid(float curvature, float reflRayLen, float maxCurvature)` - Check whether a reflection ray is flat and long enough for virtual-hit reprojection. High surface curvature breaks planar virtual-image parallax. *Use: gating reflection reprojection vs surface-hit fallback.*
+- `bool temporalInBounds(vec2 texUv)` - True when normalized texture UV lies inside the [0, 1]^2 viewport. *Use: screen-bounds rejection during temporal reprojection.*
+- `bool temporalDepthValid(float expectedDepth, float prevDepth, float relTol, float absTol)` - Disocclusion test comparing expected reprojected depth with sampled previous-frame depth. Negative depths represent sky; sky-to-geometry or geometry-to-sky transitions are rejected. *Use: disocclusion detection, rejecting stale foreground/background history.*
+- `bool temporalFeatureValid(float curId, float prevId)` - Feature/material ID match test with tolerance for floating-point render-target storage. *Use: preventing history bleeding across distinct materials (e.g. reed vs water reflection).*
+- `float temporalHistoryAge(float prevAge, bool valid, bool reset, float maxAge)` - Update temporal history age in frames, clamping to [1, maxAge] and resetting to 1 on cuts or invalid history. *Use: tracking convergence age and visualizing disocclusion recovery.*
+- `float temporalBlendWeight(float age, float minAlpha, bool valid, bool reset)` - Current-frame blend alpha in [clamp(minAlpha, 0, 1), 1]: 1/age while ramping, floored at minAlpha. Returns 1.0 on cut or invalid history so stale frames contribute zero weight. *Use: exponential moving average with fast cold-start convergence.*
+- `vec3 temporalToneCompress(vec3 c)` - Compress linear HDR color by max channel (Reinhard-style) before neighborhood variance clamping. *Use: preventing bright specular highlights from distorting temporal clamping bounds.*
+- `vec3 temporalToneExpand(vec3 c)` - Exact inverse of temporalToneCompress for clamped HDR colors. *Use: restoring linear HDR radiance after temporal clamping and blending.*
+- `vec3 temporalRgbToYCoCg(vec3 c)` - Convert linear RGB to YCoCg for tighter chroma-preserving neighborhood bounds. *Use: temporal anti-aliasing and variance clamping.*
+- `vec3 temporalYCoCgToRgb(vec3 ycocg)` - Convert YCoCg back to linear RGB. *Use: temporal anti-aliasing and variance clamping.*
+- `vec3 temporalClipVariance(vec3 hist, vec3 meanVal, vec3 sigmaVal, float gamma)` - Clamp history color against a 3x3 neighborhood mean and standard deviation (variance clipping). *Use: suppressing ghosting trails during wind motion or subpixel parallax.*
+- `float temporalLuminance(vec3 linearRgb)` - Rec.709 linear luminance for motion-compensated shimmer and flicker evaluation. *Use: temporal stability metrics, LOD shimmer comparison.*
 
 ## debug
 

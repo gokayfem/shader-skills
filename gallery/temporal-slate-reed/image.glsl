@@ -1,0 +1,652 @@
+// Shared scene, wind deformation, slate bank, water reflection, and camera uniforms for temporal-slate-reed.
+#define FEAT_SKY   0.0
+#define FEAT_SLATE 1.0
+#define FEAT_WATER 2.0
+#define FEAT_REED  3.0
+
+// Library code below is bundled from shader-skills (MIT): https://github.com/gokayfem/shader-skills
+// ---- shader-skills library: common ----
+const float PI  = 3.14159265358979;
+const float TAU = 6.28318530717959;
+
+// ---- shader-skills library: hash ----
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+uvec3 pcg3d(uvec3 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v;
+}
+float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
+vec2 uintToUnit(uvec2 h) { return vec2(h >> 8u) * (1.0 / 16777216.0); }
+vec3 uintToUnit(uvec3 h) { return vec3(h >> 8u) * (1.0 / 16777216.0); }
+vec4 uintToUnit(uvec4 h) { return vec4(h >> 8u) * (1.0 / 16777216.0); }
+float hash12(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)));
+    return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
+}
+vec2 hash22(vec2 p) {
+    ivec2 q = ivec2(floor(p));
+    return uintToUnit(pcg3d(uvec3(q.x, q.y, 0x2545u))).xy;
+}
+vec3 hash33(vec3 p) { return uintToUnit(pcg3d(uvec3(ivec3(floor(p))))); }
+vec3 hash32(vec2 p) {
+    ivec2 q = ivec2(floor(p));
+    return uintToUnit(pcg3d(uvec3(q.x, q.y, 0x9E37u)));
+}
+
+// ---- shader-skills library: noise ----
+vec2 quinticFade(vec2 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+vec3 quinticFade(vec3 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+vec2 quinticFadeDeriv(vec2 f) { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+vec3 quinticFadeDeriv(vec3 f) { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+vec2 latticeGradient(vec2 cell) {
+    float a = TAU * hash12(cell);
+    return vec2(cos(a), sin(a));
+}
+vec3 gradientNoiseD(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = quinticFade(f), du = quinticFadeDeriv(f);
+    vec2 ga = latticeGradient(i);
+    vec2 gb = latticeGradient(i + vec2(1.0, 0.0));
+    vec2 gc = latticeGradient(i + vec2(0.0, 1.0));
+    vec2 gd = latticeGradient(i + vec2(1.0, 1.0));
+    float va = dot(ga, f);
+    float vb = dot(gb, f - vec2(1.0, 0.0));
+    float vc = dot(gc, f - vec2(0.0, 1.0));
+    float vd = dot(gd, f - vec2(1.0, 1.0));
+    float k = va - vb - vc + vd;
+    float value = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k;
+    vec2 deriv = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd)
+               + du * (vec2(vb - va, vc - va) + u.yx * k);
+    return vec3(value, deriv);
+}
+float gradientNoise(vec2 p) { return gradientNoiseD(p).x; }
+float latticeGradDot(vec3 cell, vec3 corner, vec3 f) {
+    vec3 g = hash33(cell + corner) * 2.0 - 1.0;
+    return dot(g, f - corner);
+}
+float gradientNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = quinticFade(f);
+    return mix(mix(mix(latticeGradDot(i, vec3(0, 0, 0), f), latticeGradDot(i, vec3(1, 0, 0), f), u.x),
+                   mix(latticeGradDot(i, vec3(0, 1, 0), f), latticeGradDot(i, vec3(1, 1, 0), f), u.x), u.y),
+               mix(mix(latticeGradDot(i, vec3(0, 0, 1), f), latticeGradDot(i, vec3(1, 0, 1), f), u.x),
+                   mix(latticeGradDot(i, vec3(0, 1, 1), f), latticeGradDot(i, vec3(1, 1, 1), f), u.x), u.y), u.z);
+}
+vec4 gradientNoiseD(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = quinticFade(f), du = quinticFadeDeriv(f);
+    vec3 g000 = hash33(i) * 2.0 - 1.0;
+    vec3 g100 = hash33(i + vec3(1, 0, 0)) * 2.0 - 1.0;
+    vec3 g010 = hash33(i + vec3(0, 1, 0)) * 2.0 - 1.0;
+    vec3 g110 = hash33(i + vec3(1, 1, 0)) * 2.0 - 1.0;
+    vec3 g001 = hash33(i + vec3(0, 0, 1)) * 2.0 - 1.0;
+    vec3 g101 = hash33(i + vec3(1, 0, 1)) * 2.0 - 1.0;
+    vec3 g011 = hash33(i + vec3(0, 1, 1)) * 2.0 - 1.0;
+    vec3 g111 = hash33(i + vec3(1, 1, 1)) * 2.0 - 1.0;
+    float v000 = dot(g000, f);
+    float v100 = dot(g100, f - vec3(1, 0, 0));
+    float v010 = dot(g010, f - vec3(0, 1, 0));
+    float v110 = dot(g110, f - vec3(1, 1, 0));
+    float v001 = dot(g001, f - vec3(0, 0, 1));
+    float v101 = dot(g101, f - vec3(1, 0, 1));
+    float v011 = dot(g011, f - vec3(0, 1, 1));
+    float v111 = dot(g111, f - vec3(1, 1, 1));
+    // value = v000 + kx u.x + ky u.y + kz u.z + kxy u.x u.y + kyz u.y u.z + kzx u.z u.x + kxyz u.x u.y u.z
+    float kx = v100 - v000, ky = v010 - v000, kz = v001 - v000;
+    float kxy = v000 - v100 - v010 + v110;
+    float kyz = v000 - v010 - v001 + v011;
+    float kzx = v000 - v100 - v001 + v101;
+    float kxyz = -v000 + v100 + v010 - v110 + v001 - v101 - v011 + v111;
+    float value = v000 + kx * u.x + ky * u.y + kz * u.z
+                + kxy * u.x * u.y + kyz * u.y * u.z + kzx * u.z * u.x + kxyz * u.x * u.y * u.z;
+    vec3 grad = g000 + (g100 - g000) * u.x + (g010 - g000) * u.y + (g001 - g000) * u.z
+              + (g000 - g100 - g010 + g110) * u.x * u.y
+              + (g000 - g010 - g001 + g011) * u.y * u.z
+              + (g000 - g100 - g001 + g101) * u.z * u.x
+              + (-g000 + g100 + g010 - g110 + g001 - g101 - g011 + g111) * u.x * u.y * u.z
+              + du * vec3(kx + kxy * u.y + kzx * u.z + kxyz * u.y * u.z,
+                          ky + kxy * u.x + kyz * u.z + kxyz * u.x * u.z,
+                          kz + kyz * u.y + kzx * u.x + kxyz * u.x * u.y);
+    return vec4(value, grad);
+}
+const int FBM_MAX_OCTAVES = 12;
+float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
+    const mat2 octaveRotation = mat2(0.8, 0.6, -0.6, 0.8);
+    float sum = 0.0, amp = 1.0, norm = 0.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= octaves) break;
+        sum += amp * gradientNoise(p);
+        norm += amp;
+        amp *= persistence;
+        p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
+    }
+    return 1.4 * sum / norm;
+}
+float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
+float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
+    const mat3 octaveRotation = mat3(0.00, 0.80, 0.60,
+                                     -0.80, 0.36, -0.48,
+                                     -0.60, -0.48, 0.64);
+    float sum = 0.0, amp = 1.0, norm = 0.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= octaves) break;
+        sum += amp * gradientNoise(p);
+        norm += amp;
+        amp *= persistence;
+        p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
+    }
+    return sum / norm;
+}
+
+// ---- shader-skills library: intersect ----
+float iPlane(vec3 ro, vec3 rd, vec3 n, float h) {
+    float denom = dot(rd, n);
+    if (abs(denom) < 1e-8) return -1.0;
+    return -(dot(ro, n) + h) / denom;
+}
+vec2 iBox(vec3 ro, vec3 rd, vec3 b) {
+    vec3 m = 1.0 / rd;
+    vec3 n = m * ro;
+    vec3 k = abs(m) * b;
+    vec3 t1 = -n - k;
+    vec3 t2 = -n + k;
+    float tN = max(max(t1.x, t1.y), t1.z);
+    float tF = min(min(t2.x, t2.y), t2.z);
+    if (tN > tF || tF < 0.0) return vec2(-1.0);
+    return vec2(tN, tF);
+}
+
+// ---- shader-skills library: camera ----
+mat3 cameraMatrix(vec3 ro, vec3 ta, float roll) {
+    vec3 w = normalize(ta - ro);
+    vec3 up = vec3(sin(roll), cos(roll), 0.0);
+    vec3 u = normalize(cross(w, up));
+    vec3 v = cross(u, w);
+    return mat3(u, v, w);
+}
+float fovToFocal(float fovDegrees) { return 1.0 / tan(radians(fovDegrees) * 0.5); }
+vec3 cameraRay(mat3 cam, vec2 uv, float focal) {
+    return normalize(cam * vec3(uv, focal));
+}
+
+// ---- shader-skills library: water ----
+float fresnelDielectric(float cosIncident, float etaIncident, float etaTransmitted) {
+    float ci = clamp(abs(cosIncident),0.0,1.0);
+    float ei = max(etaIncident,0.000001), et = max(etaTransmitted,0.000001);
+    if (abs(ei-et)<0.0000001) return 0.0;
+    float sinT2 = (ei*ei)/(et*et)*max(0.0,1.0-ci*ci);
+    if (sinT2>=1.0) return 1.0;
+    float ct = sqrt(max(0.0,1.0-sinT2));
+    float rs = (ei*ci-et*ct)/max(ei*ci+et*ct,0.000001);
+    float rp = (et*ci-ei*ct)/max(et*ci+ei*ct,0.000001);
+    return clamp(0.5*(rs*rs+rp*rp),0.0,1.0);
+}
+float currentBend(float heightFraction, float amplitude, float phase) {
+    float h = clamp(heightFraction, 0.0, 1.0);
+    return amplitude * h * h * (0.72 * sin(phase - 2.4*h) + 0.28 * sin(1.7*phase + 3.1*h));
+}
+
+// ---- shader-skills library: color ----
+vec3 linearToSrgb(vec3 c) {
+    c = max(c, 0.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+// ---- shader-skills library: tonemap ----
+vec3 tonemapAgX(vec3 c) {
+    const mat3 inset = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                            0.0784335999999992, 0.878468636469772, 0.0784336,
+                            0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+    const mat3 outset = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                             -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                             -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+    const float minEv = -12.47393, maxEv = 4.026069;
+    c = inset * max(c, 0.0);
+    c = clamp((log2(max(c, 1e-10)) - minEv) / (maxEv - minEv), 0.0, 1.0);
+    vec3 x2 = c * c, x4 = x2 * x2;
+    c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+    c = outset * c;
+    return pow(max(c, 0.0), vec3(2.2));
+}
+
+// ---- shader-skills library: post ----
+vec3 ditherTPDF(vec2 fragCoord, int frame) {
+    vec2 r = hash22(vec2(floor(fragCoord) + 7919.0 * float(frame % 1024)));
+    return vec3((r.x + r.y - 1.0) / 255.0);
+}
+
+// ---- shader-skills library: debug ----
+vec3 debugHeat(float t) {
+    t = clamp(t, 0.0, 1.0);
+    return clamp(vec3(1.5 * t, 1.6 * t * t * t - 0.1, 0.9 * sin(PI * t) + 0.2 * t * t), 0.0, 1.0);
+}
+
+// ---- shader ----
+const float WIND_STRENGTH = 0.85;
+const float RIPPLE_AMP = 0.22;
+const float HISTORY_BLEND = 0.1;
+
+#ifdef VIEWER_HOST
+uniform vec3 uCamPos;
+uniform vec3 uCamTarget;
+uniform mat3 uCamMat;
+uniform float uCamFocal;
+uniform vec3 uPrevCamPos;
+uniform vec3 uPrevCamTarget;
+uniform mat3 uPrevCamMat;
+uniform float uPrevCamFocal;
+uniform float uCut;
+uniform float uWindActive;
+uniform float uAnimTime;
+uniform float uPrevAnimTime;
+uniform float uTimeDelta;
+uniform int uFrameSeed;
+uniform int uPathId;
+#endif
+
+struct TemporalCam {
+    vec3 ro;
+    mat3 mat;
+    float focal;
+    vec3 prevRo;
+    mat3 prevMat;
+    float prevFocal;
+    float cut;
+    float animTime;
+    float prevAnimTime;
+    int frameSeed;
+};
+
+TemporalCam getTemporalCam() {
+    TemporalCam tc;
+#ifdef VIEWER_HOST
+    tc.ro = uCamPos;
+    tc.mat = uCamMat;
+    tc.focal = uCamFocal;
+    tc.prevRo = uPrevCamPos;
+    tc.prevMat = uPrevCamMat;
+    tc.prevFocal = uPrevCamFocal;
+    tc.cut = uCut;
+    tc.animTime = uAnimTime;
+    tc.prevAnimTime = uPrevAnimTime;
+    tc.frameSeed = uFrameSeed;
+#else
+    float dt = 1.0 / 60.0;
+    float t0 = iTime;
+    float tp = max(iTime - dt, 0.0);
+    vec3 ta = vec3(0.0, 0.24, -0.4);
+    tc.ro = vec3(0.75 * sin(t0 * 0.9), 0.72, 3.4);
+    tc.prevRo = vec3(0.75 * sin(tp * 0.9), 0.72, 3.4);
+    tc.mat = cameraMatrix(tc.ro, ta, 0.0);
+    tc.prevMat = cameraMatrix(tc.prevRo, ta, 0.0);
+    tc.focal = fovToFocal(44.0);
+    tc.prevFocal = tc.focal;
+    tc.cut = (iFrame == 0) ? 1.0 : 0.0;
+    tc.animTime = t0;
+    tc.prevAnimTime = tp;
+    tc.frameSeed = iFrame;
+#endif
+    return tc;
+}
+
+// ---- Slate bank heightfield (world y) ----
+float slateHeight(vec2 xz) {
+    // Bank rises on left and behind the water channel, dipping smoothly below y=0.
+    float shoreCurve = -0.75 + 0.30 * sin(xz.y * 0.62 - 0.35) + 0.12 * cos(xz.y * 1.4);
+    float channel = smoothstep(shoreCurve - 0.55, shoreCurve + 0.75, xz.x);
+    float farShore = 1.0 - smoothstep(-2.4, -0.55, xz.y - 0.22 * cos(xz.x * 0.85));
+    float leftRise = 1.0 - smoothstep(-1.8, -0.35, xz.x);
+    float baseSlope = mix(0.62, -0.24, channel) + 0.92 * farShore + 0.42 * leftRise;
+    float strata = fbm(xz * 1.25 + vec2(3.1, -1.7), 4);
+    float ledges = strata + 0.032 * sin(strata * 28.0);
+    float h = baseSlope + 0.18 * mix(strata, ledges, 0.65) - 0.10;
+    // Foreground left bank shoulder
+    h += 0.22 * smoothstep(1.3, 2.8, xz.y) * (1.0 - smoothstep(-1.3, 0.05, xz.x));
+    return h;
+}
+
+vec3 slateNormal(vec2 xz) {
+    float e = 0.012;
+    float hx = slateHeight(xz + vec2(e, 0.0)) - slateHeight(xz - vec2(e, 0.0));
+    float hz = slateHeight(xz + vec2(0.0, e)) - slateHeight(xz - vec2(0.0, e));
+    return normalize(vec3(-hx, 2.0 * e, -hz));
+}
+
+// ---- Water ripples ----
+vec3 waterNormal(vec2 xz, float animT, out float curvature) {
+    float a = RIPPLE_AMP * 0.016;
+    float p1 = dot(xz, vec2(4.2, 2.9)) - animT * 1.9;
+    float p2 = dot(xz, vec2(-3.1, 5.4)) + animT * 1.5;
+    float p3 = dot(xz, vec2(7.5, -4.1)) - animT * 2.3;
+    float dx = a * (4.2 * cos(p1) - 3.1 * cos(p2) * 0.7 + 7.5 * cos(p3) * 0.35);
+    float dz = a * (2.9 * cos(p1) + 5.4 * cos(p2) * 0.7 - 4.1 * cos(p3) * 0.35);
+    curvature = RIPPLE_AMP * 0.045;
+    return normalize(vec3(-dx, 1.0, -dz));
+}
+
+// ---- Wind-animated reeds (7 analytic articulated stalks) ----
+void reedSpecs(int id, out vec3 root, out float height, out float baseRad, out float phase) {
+    vec3 h = hash32(vec2(float(id) + 11.0, 29.0));
+    float x = mix(-0.52, 0.56, (float(id) + 0.25 + 0.5 * h.x) / 7.0);
+    float z = mix(0.45, 1.42, h.y);
+    root = vec3(x, -0.06, z);
+    height = mix(0.92, 1.38, h.z);
+    baseRad = mix(0.009, 0.014, h.x);
+    phase = 6.28318 * h.y;
+}
+
+vec3 reedDeformedPoint(int id, float s, float animT) {
+    vec3 root;
+    float height, baseRad, phase;
+    reedSpecs(id, root, height, baseRad, phase);
+    float gust = 0.55 + 0.45 * sin(animT * 0.9 + root.x * 1.4);
+    float bendX = currentBend(s, 0.22 * WIND_STRENGTH * gust, animT * 2.1 + phase);
+    float bendZ = currentBend(s, 0.08 * WIND_STRENGTH * gust, animT * 1.65 + phase + 1.1);
+    // Natural graceful lean so reeds arch slightly across the reflected sky patch
+    float leanX = (0.11 * sin(phase * 1.3) + 0.04) * s * s;
+    float leanZ = -0.05 * cos(phase) * s * s;
+    float arcY = height * s - 0.14 * (bendX * bendX + bendZ * bendZ);
+    return root + vec3(bendX + leanX, arcY, bendZ + leanZ);
+}
+
+// Exact ray-capsule intersection returning (hitT, segParam s in [0,1]). Returns (-1, 0) on miss.
+vec2 intersectCapsule(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
+    vec3 ba = pb - pa;
+    vec3 oa = ro - pa;
+    float baba = dot(ba, ba);
+    float bard = dot(ba, rd);
+    float baoa = dot(ba, oa);
+    float rdoa = dot(rd, oa);
+    float oaoa = dot(oa, oa);
+    float a = baba - bard * bard;
+    float b = baba * rdoa - baoa * bard;
+    float c = baba * oaoa - baoa * baoa - r * r * baba;
+    float h = b * b - a * c;
+    if (h >= 0.0) {
+        float t = (-b - sqrt(h)) / max(a, 1e-8);
+        float y = baoa + t * bard;
+        if (y > 0.0 && y < baba && t > 0.0) {
+            return vec2(t, y / baba);
+        }
+        vec3 oc = (y <= 0.0) ? oa : ro - pb;
+        b = dot(rd, oc);
+        c = dot(oc, oc) - r * r;
+        h = b * b - c;
+        if (h > 0.0) {
+            float tc = -b - sqrt(h);
+            if (tc > 0.0) return vec2(tc, (y <= 0.0) ? 0.0 : 1.0);
+        }
+    }
+    return vec2(-1.0, 0.0);
+}
+
+struct HitInfo {
+    float t;
+    float feature;
+    vec3 pos;
+    vec3 normal;
+    int reedId;
+    float reedS;
+    vec3 reedLocalOffset;
+};
+
+HitInfo traceReeds(vec3 ro, vec3 rd, float animT, float maxT) {
+    HitInfo best;
+    best.t = maxT;
+    best.feature = FEAT_SKY;
+    best.reedId = -1;
+    best.reedS = 0.0;
+    best.reedLocalOffset = vec3(0.0);
+
+    // Quick slab reject around reed clump
+    vec2 boxHit = iBox(ro - vec3(0.0, 0.65, 0.95), rd, vec3(1.15, 0.95, 0.95));
+    if (boxHit.y < 0.0 || boxHit.x > maxT) return best;
+
+    for (int id = 0; id < 7; id++) {
+        vec3 root;
+        float height, baseRad, phase;
+        reedSpecs(id, root, height, baseRad, phase);
+        vec3 p0 = reedDeformedPoint(id, 0.0, animT);
+        for (int k = 0; k < 4; k++) {
+            float s0 = float(k) * 0.25;
+            float s1 = float(k + 1) * 0.25;
+            vec3 p1 = reedDeformedPoint(id, s1, animT);
+            float rad = mix(baseRad, baseRad * 0.22, 0.5 * (s0 + s1));
+            // Subtle seed head only on 2 tallest reeds, tapered
+            if (k == 2 && (id == 2 || id == 4)) rad = baseRad * 1.35;
+            if (k == 3 && (id == 2 || id == 4)) rad = baseRad * 0.75;
+            vec2 hit = intersectCapsule(ro, rd, p0, p1, rad);
+            if (hit.x > 0.0 && hit.x < best.t) {
+                best.t = hit.x;
+                best.feature = FEAT_REED;
+                best.pos = ro + rd * hit.x;
+                float sTot = mix(s0, s1, hit.y);
+                vec3 axis = p1 - p0;
+                float u = clamp(dot(best.pos - p0, axis) / max(dot(axis, axis), 1e-8), 0.0, 1.0);
+                vec3 center = mix(p0, p1, u);
+                best.normal = normalize(best.pos - center);
+                best.reedId = id;
+                best.reedS = sTot;
+                best.reedLocalOffset = best.pos - center;
+            }
+            p0 = p1;
+        }
+    }
+    return best;
+}
+
+float traceSlate(vec3 ro, vec3 rd, float maxT) {
+    float t = 0.02;
+    float tPrev = t;
+    for (int i = 0; i < 160; i++) {
+        vec3 p = ro + rd * t;
+        float h = p.y - slateHeight(p.xz);
+        if (h < 0.0005 * t) {
+            float lo = tPrev, hi = t;
+            for (int j = 0; j < 5; j++) {
+                float mid = 0.5 * (lo + hi);
+                vec3 pm = ro + rd * mid;
+                if (pm.y - slateHeight(pm.xz) < 0.0) hi = mid;
+                else lo = mid;
+            }
+            return 0.5 * (lo + hi);
+        }
+        tPrev = t;
+        t += max(0.0002 * t, h * 0.42);
+        if (t > maxT) break;
+    }
+    return -1.0;
+}
+
+HitInfo traceScene(vec3 ro, vec3 rd, float animT, bool includeWater) {
+    HitInfo hit;
+    hit.t = 120.0;
+    hit.feature = FEAT_SKY;
+    hit.pos = ro + rd * 120.0;
+    hit.normal = -rd;
+    hit.reedId = -1;
+    hit.reedS = 0.0;
+    hit.reedLocalOffset = vec3(0.0);
+
+    float tSlate = traceSlate(ro, rd, 80.0);
+    if (tSlate > 0.0 && tSlate < hit.t) {
+        hit.t = tSlate;
+        hit.feature = FEAT_SLATE;
+        hit.pos = ro + rd * tSlate;
+        hit.normal = slateNormal(hit.pos.xz);
+    }
+
+    if (includeWater) {
+        float tWater = iPlane(ro, rd, vec3(0.0, 1.0, 0.0), 0.0);
+        if (tWater > 0.0 && tWater < hit.t) {
+            vec3 wp = ro + rd * tWater;
+            if (slateHeight(wp.xz) < 0.0) {
+                hit.t = tWater;
+                hit.feature = FEAT_WATER;
+                hit.pos = wp;
+                float curv;
+                hit.normal = waterNormal(wp.xz, animT, curv);
+            }
+        }
+    }
+
+    HitInfo reed = traceReeds(ro, rd, animT, hit.t);
+    if (reed.feature == FEAT_REED && reed.t < hit.t) {
+        hit = reed;
+    }
+    return hit;
+}
+
+// ---- Lighting & Sky (linear HDR) ----
+vec3 skyRadiance(vec3 rd) {
+    vec3 sunDir = normalize(vec3(0.14, 0.23, -0.96));
+    float up = clamp(rd.y, 0.0, 1.0);
+    vec3 zenith = vec3(0.055, 0.11, 0.23);
+    vec3 horizon = vec3(0.24, 0.32, 0.44);
+    vec3 sky = mix(horizon, zenith, pow(up, 0.58));
+    // Bright clearing sky patch reflected directly in the water channel
+    float patchDot = max(dot(rd, sunDir), 0.0);
+    float cloudNoise = 0.60 + 0.40 * fbm(rd.xz / max(rd.y + 0.28, 0.15) * 1.4, 3);
+    vec3 brightPatch = vec3(1.85, 1.42, 0.96) * pow(patchDot, 7.5) * cloudNoise;
+    vec3 sunCore = vec3(3.2, 2.3, 1.35) * pow(patchDot, 64.0);
+    return sky + brightPatch + sunCore;
+}
+
+vec3 shadeSolid(HitInfo hit, vec3 V, float animT) {
+    vec3 sunDir = normalize(vec3(0.14, 0.23, -0.96));
+    if (hit.feature == FEAT_SLATE) {
+        float strata = fbm(hit.pos.xz * 4.8 + vec2(0.0, hit.pos.y * 14.0), 4);
+        float micro = fbm(hit.pos.xz * 26.0, 3);
+        float wet = 1.0 - smoothstep(0.0, 0.18, max(hit.pos.y, 0.0));
+        vec3 base = mix(vec3(0.018, 0.023, 0.031), vec3(0.044, 0.050, 0.060), strata);
+        base *= mix(1.0, 0.44, wet);
+        vec3 n = normalize(hit.normal + vec3(micro - 0.5, 0.0, strata - 0.5) * mix(0.14, 0.045, wet));
+        float ndl = max(dot(n, sunDir), 0.0);
+        float ndv = max(dot(n, V), 0.02);
+        vec3 H = normalize(sunDir + V);
+        float rough = mix(0.58, 0.10, wet);
+        float spec = pow(max(dot(n, H), 0.0), mix(14.0, 110.0, wet)) * mix(0.06, 0.72, wet);
+        float fres = mix(0.03, 0.24, wet) + (1.0 - mix(0.03, 0.24, wet)) * pow(1.0 - ndv, 5.0);
+        vec3 envRefl = skyRadiance(reflect(-V, n)) * mix(0.06, 0.58, wet) * fres;
+        vec3 ambient = base * mix(vec3(0.09, 0.14, 0.22), vec3(0.20, 0.22, 0.26), 0.5 + 0.5 * n.y);
+        return ambient + base * vec3(1.4, 1.12, 0.85) * ndl + vec3(1.5, 1.20, 0.90) * spec * (1.0 - rough * 0.5) + envRefl;
+    }
+    if (hit.feature == FEAT_REED) {
+        bool spike = (hit.reedId == 2 || hit.reedId == 4) && hit.reedS > 0.52 && hit.reedS < 0.82;
+        vec3 stemCol = mix(vec3(0.045, 0.105, 0.038), vec3(0.18, 0.16, 0.065), smoothstep(0.12, 0.92, hit.reedS));
+        vec3 headCol = vec3(0.085, 0.042, 0.025);
+        vec3 albedo = spike ? headCol : stemCol;
+        float ndl = max(dot(hit.normal, sunDir), 0.0);
+        float back = pow(max(dot(-V, sunDir), 0.0), 3.0) * (1.0 - float(spike) * 0.7);
+        vec3 amb = albedo * vec3(0.16, 0.22, 0.28);
+        vec3 diff = albedo * vec3(1.35, 1.12, 0.82) * (0.24 + 0.76 * ndl);
+        vec3 trans = albedo * vec3(1.85, 1.38, 0.58) * back * 0.85;
+        return amb + diff + trans;
+    }
+    return skyRadiance(-V);
+}
+
+vec4 evalSceneBeauty(vec2 fragCoord, TemporalCam tc, bool useJitter, out HitInfo primaryHit, out HitInfo reflHit, out float waterCurv) {
+    vec2 jitter = vec2(0.0);
+    if (useJitter) {
+        vec2 r = hash22(floor(fragCoord) + vec2(float(tc.frameSeed % 4096) * 17.0, 31.0));
+        jitter = (r - 0.5) * 0.75;
+    }
+    vec2 uv = (2.0 * (fragCoord + jitter) - iResolution.xy) / iResolution.y;
+    vec3 rd = cameraRay(tc.mat, uv, tc.focal);
+    primaryHit = traceScene(tc.ro, rd, tc.animTime, true);
+    waterCurv = 0.0;
+    reflHit.t = -1.0;
+    reflHit.feature = FEAT_SKY;
+    reflHit.reedId = -1;
+    reflHit.reedS = 0.0;
+    reflHit.reedLocalOffset = vec3(0.0);
+
+    vec3 col;
+    if (primaryHit.feature == FEAT_SKY) {
+        col = skyRadiance(rd);
+    } else if (primaryHit.feature == FEAT_WATER) {
+        vec3 n = waterNormal(primaryHit.pos.xz, tc.animTime, waterCurv);
+        primaryHit.normal = n;
+        vec3 R = reflect(rd, n);
+        R.y = max(R.y, 0.015);
+        R = normalize(R);
+        reflHit = traceScene(primaryHit.pos + vec3(0.0, 0.004, 0.0), R, tc.animTime, false);
+        vec3 reflCol = (reflHit.feature == FEAT_SKY) ? skyRadiance(R) : shadeSolid(reflHit, -R, tc.animTime);
+        float fres = fresnelDielectric(max(dot(n, -rd), 0.02), 1.0, 1.333);
+        vec3 bedCol = vec3(0.018, 0.024, 0.030);
+        col = mix(bedCol, reflCol, clamp(fres * 1.15 + 0.08, 0.0, 1.0));
+    } else {
+        col = shadeSolid(primaryHit, -rd, tc.animTime);
+    }
+    float depth = (primaryHit.feature == FEAT_SKY) ? -1.0 : dot(primaryHit.pos - tc.ro, tc.mat[2]);
+    return vec4(col, depth);
+}
+
+// Image pass: Tonemapped output + DEBUG_MODE inspection for temporal-slate-reed.
+// iChannel0 = Buffer C (accumulated HDR RGB, history age)
+// iChannel1 = Buffer A (raw HDR RGB, primary depth)
+// iChannel2 = Buffer B (featureId, expectedPrevDepth, prevTexUv.xy)
+// iChannel3 = previous Buffer A (previous raw HDR RGB, previous depth)
+#define DEBUG_MODE 0 // 0=accumulated, 1=raw, 2=motion, 3=featureId, 4=depth+reflDepth, 5=historyAge, 6=rejectionMask
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    ivec2 px = ivec2(fragCoord);
+    vec2 curUv = fragCoord / iResolution.xy;
+
+    vec4 accumData = texelFetch(iChannel0, px, 0);
+    vec4 rawData = texelFetch(iChannel1, px, 0);
+    vec4 meta = texelFetch(iChannel2, px, 0);
+
+    vec3 outCol;
+#if DEBUG_MODE == 1
+    outCol = linearToSrgb(tonemapAgX(rawData.rgb)) + ditherTPDF(fragCoord, iFrame);
+#elif DEBUG_MODE == 2
+    vec2 motion = meta.zw - curUv;
+    vec2 enc = clamp(0.5 + motion * 18.0, 0.0, 1.0);
+    float featTint = clamp(meta.x / 3.0, 0.0, 1.0);
+    outCol = vec3(enc.x, enc.y, 0.25 + 0.65 * featTint);
+#elif DEBUG_MODE == 3
+    if (meta.x < 0.5) outCol = vec3(0.12, 0.26, 0.54);
+    else if (meta.x < 1.5) outCol = vec3(0.46, 0.34, 0.22);
+    else if (meta.x < 2.5) outCol = vec3(0.10, 0.68, 0.72);
+    else outCol = vec3(0.28, 0.82, 0.24);
+#elif DEBUG_MODE == 4
+    TemporalCam tc = getTemporalCam();
+    vec2 suv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;
+    vec3 rd = cameraRay(tc.mat, suv, tc.focal);
+    float primD = (rawData.a < 0.0) ? 1.0 : clamp(rawData.a / 12.0, 0.0, 1.0);
+    float reflD = 0.0;
+    if (meta.x > 1.5 && meta.x < 2.5) {
+        HitInfo h = traceScene(tc.ro, rd, tc.animTime, true);
+        if (h.feature == FEAT_WATER) {
+            float curv;
+            vec3 n = waterNormal(h.pos.xz, tc.animTime, curv);
+            vec3 R = normalize(reflect(rd, n));
+            HitInfo rh = traceScene(h.pos + vec3(0.0, 0.004, 0.0), R, tc.animTime, false);
+            reflD = (rh.feature == FEAT_SKY) ? 0.95 : clamp(rh.t / 8.0, 0.0, 1.0);
+        }
+    }
+    float validBit = (accumData.a > 1.5 || iFrame == 0) ? 1.0 : 0.0;
+    outCol = vec3(primD, reflD, validBit);
+#elif DEBUG_MODE == 5
+    outCol = debugHeat(clamp((accumData.a - 1.0) / 31.0, 0.0, 1.0));
+#elif DEBUG_MODE == 6
+    bool rejected = (accumData.a <= 1.25);
+    outCol = rejected ? vec3(0.95, 0.14, 0.36) : vec3(0.08, 0.26, 0.30);
+#else
+    outCol = linearToSrgb(tonemapAgX(accumData.rgb)) + ditherTPDF(fragCoord, iFrame);
+#endif
+    fragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
+}

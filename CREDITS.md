@@ -67,6 +67,8 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Temporal reprojection & reflection hit parity | [SamG-Coder, SmartImposter-WebGPU](https://github.com/SamG-Coder/SmartImposter-WebGPU/tree/a7097fd) (`temporal.wgsl`, `tf_far_metric.wgsl`); [0beqz, realism-effects](https://github.com/0beqz/realism-effects/tree/061daea) (`reproject.frag`) | Original GLSL ES 3.00 library (`temporal.glsl`), 2x2 depth validity, tone-compressed YCoCg variance clamping, virtual reflection-hit reprojection via ray length, and wet slate + reed study |
+| Parallax forest impostor LOD & shared shading | [SamG-Coder, SmartImposter-WebGPU](https://github.com/SamG-Coder/SmartImposter-WebGPU/tree/a7097fd) (`march.wgsl`, `tf_far_metric.wgsl`); [SamG-Coder, LawnGrass](https://github.com/SamG-Coder/LawnGrass/tree/73e7cd9) (`sward.wgsl`) | Multi-view octahedral/grid atlas ray-march, motion-compensated luminance shimmer metric, and shared near/far vegetation shading |
 
 ## World studies
 
