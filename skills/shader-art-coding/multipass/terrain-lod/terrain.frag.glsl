@@ -102,12 +102,12 @@ float fbm3(vec3 p) {
 float ridged3(vec3 p) {
     float s = 0.0, a = 0.5, w = 1.0, norm = 0.0;
     for (int i = 0; i < 4; i++) {
-        float g = gradientNoise3D(p).x * 1.25;
-        float n = max(0.0, 1.0 - sqrt(g * g + 0.022));
+        float g = gradientNoise3D(p).x * 1.32;
+        float n = max(0.0, 1.0 - sqrt(g * g + 0.0055));
         n *= n;
         s += a * n * w;
         norm += a;
-        w = clamp(n * 1.85, 0.0, 1.0);
+        w = clamp(n * 1.95, 0.0, 1.0);
         p = p * 2.07 + vec3(11.3, 7.1, -15.9);
         a *= 0.5;
     }
@@ -185,16 +185,39 @@ void main() {
         return;
     }
 
-    // Filtered micro-detail normal (sastrugi wind ripples on snow, granite fractures on rock)
-    float detailFade = 1.0 - smoothstep(0.12, 0.85, footprint);
-    vec4 dMicro = gradientNoise3D(sampleCoord * 2.8);
-    vec4 dRipple = gradientNoise3D(sampleCoord * vec3(1.1, 2.0, 4.4));
-    vec3 microGrad = (dMicro.yzw * 0.38 + dRipple.yzw * 0.28) * detailFade;
-    microGrad -= geomN * dot(microGrad, geomN);
+    // Multi-band Nyquist-filtered isotropic 3D micro-normals (identical scale/orientation on all 6 faces, 12 edges, 8 corners).
+    // Branch on fade > 0.001 so distant/orbit pixels skip unused fine octaves (cuts shader cost without aliasing).
+    const mat3 isoRot = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+    float fMacro = 0.52;
+    float fMed   = 2.35;
+    float fFine  = 9.80;
+    float fadeMacro = 1.0 - smoothstep(0.16, 0.42, footprint * fMacro);
+    float fadeMed   = 1.0 - smoothstep(0.16, 0.42, footprint * fMed);
+    float fadeFine  = 1.0 - smoothstep(0.15, 0.40, footprint * fFine);
+
+    vec4 dMacro = vec4(0.0);
+    vec4 dMed   = vec4(0.0);
+    vec4 dFine  = vec4(0.0);
+    if (fadeMacro > 0.001) dMacro = gradientNoise3D(sampleCoord * fMacro);
+    if (fadeMed   > 0.001) dMed   = gradientNoise3D((isoRot * sampleCoord) * fMed);
+    if (fadeFine  > 0.001) dFine  = gradientNoise3D(sampleCoord * fFine);
+
+    vec3 gMacro = dMacro.yzw * 0.58 * fadeMacro;
+    vec3 gMed   = (transpose(isoRot) * dMed.yzw) * 0.38 * fadeMed;
+    vec3 gFine  = dFine.yzw * 0.22 * fadeFine;
+
     float slopeUp = clamp(dot(geomN, upDir), -1.0, 1.0);
-    float snowFactor = smoothstep(SNOW_LINE - 1.2, SNOW_LINE + 2.2, alt + 1.5 * fbm3(sampleCoord * 0.14))
-                     * smoothstep(0.76, 0.93, slopeUp);
-    vec3 N = normalize(geomN - microGrad * mix(0.24, 0.10, snowFactor));
+    float seaBasin = (uMode == 1 ? (1.0 - smoothstep(-1.1, 0.25, alt)) : 0.0) * smoothstep(0.76, 0.94, slopeUp);
+    float valleyTundra = (1.0 - smoothstep(0.2, 3.8, alt)) * smoothstep(0.74, 0.94, slopeUp);
+    float snowNoise = fbm3(sampleCoord * 0.14);
+    float snowFactor = smoothstep(SNOW_LINE - 1.2, SNOW_LINE + 2.0, alt + 1.45 * snowNoise)
+                     * smoothstep(0.73, 0.91, slopeUp);
+
+    vec3 rockBump = gMacro * 0.80 + gMed * 0.76 + gFine * 0.62;
+    vec3 snowBump = gMacro * 0.14 + gMed * 0.30 + gFine * 0.36;
+    vec3 microGrad = mix(rockBump, snowBump, snowFactor) * (1.0 - 0.62 * valleyTundra) * (1.0 - seaBasin);
+    microGrad -= geomN * dot(microGrad, geomN);
+    vec3 N = normalize(geomN - microGrad);
 
     // Seam / LOD wireframe & diagnostic highlight mode
     if (uDebugMode == 3 || uDebugMode == 4) {
@@ -263,58 +286,64 @@ void main() {
     }
 
     // ---- Final procedural alpine snow-ridge / planetary shading ----
-    float grainFade = 1.0 - smoothstep(0.2, 2.5, footprint);
-    float macroTex = 0.5 + 0.5 * fbm3(sampleCoord * 0.35);
-    float rockStrata = 0.5 + 0.5 * sin(alt * 2.4 + 3.2 * macroTex);
-    float microGrain = (0.5 + 0.5 * dMicro.x) * grainFade + 0.5 * (1.0 - grainFade);
+    float macroTex = 0.5 + 0.5 * fbm3(sampleCoord * 0.28);
+    float rockStrata = 0.5 + 0.5 * sin(alt * 3.2 + 3.8 * macroTex + 1.4 * dMed.x * fadeMed);
+    float macroVal = (0.5 + 0.5 * dMacro.x) * fadeMacro + 0.5 * (1.0 - fadeMacro);
+    float medVal   = (0.5 + 0.5 * dMed.x) * fadeMed + 0.5 * (1.0 - fadeMed);
+    float fineVal  = (0.5 + 0.5 * dFine.x) * fadeFine + 0.5 * (1.0 - fadeFine);
+    float microGrain = macroVal * 0.42 + medVal * 0.34 + fineVal * 0.24;
 
     // Granite crags, alpine tundra/slate valleys, oceanic glacial basins, and crisp wind-sculpted snow
-    vec3 graniteDark = vec3(0.045, 0.052, 0.068);
-    vec3 graniteWarm = vec3(0.24, 0.21, 0.18);
-    vec3 rockCol = mix(graniteDark, graniteWarm, 0.30 + 0.50 * microGrain) * (0.78 + 0.28 * rockStrata);
+    vec3 graniteDark = vec3(0.038, 0.044, 0.060);
+    vec3 graniteWarm = vec3(0.245, 0.210, 0.178);
+    vec3 rockCol = mix(graniteDark, graniteWarm, 0.24 + 0.58 * microGrain) * (0.68 + 0.42 * rockStrata);
 
-    vec3 basinLow = mix(vec3(0.018, 0.065, 0.145), vec3(0.045, 0.115, 0.165), macroTex);
-    vec3 alpineTundra = mix(vec3(0.085, 0.125, 0.085), vec3(0.165, 0.16, 0.115), macroTex);
-    float seaBasin = (uMode == 1 ? (1.0 - smoothstep(-1.2, 0.3, alt)) : 0.0) * smoothstep(0.76, 0.94, slopeUp);
-    float valleyTundra = (1.0 - smoothstep(0.2, 3.8, alt)) * smoothstep(0.70, 0.92, slopeUp);
-    vec3 groundCol = mix(rockCol, alpineTundra, valleyTundra * 0.85);
-    groundCol = mix(groundCol, basinLow, seaBasin * 0.92);
+    vec3 basinLow = mix(vec3(0.018, 0.068, 0.155), vec3(0.042, 0.118, 0.172), macroTex);
+    vec3 alpineTundra = mix(vec3(0.088, 0.126, 0.088), vec3(0.162, 0.158, 0.118), macroTex);
+    vec3 groundCol = mix(rockCol, alpineTundra, valleyTundra * 0.88);
+    groundCol = mix(groundCol, basinLow, seaBasin * 0.94);
 
-    // Exposed ridge granite ribs on wind-scoured steep couloirs
-    float cragRibs = smoothstep(0.24, 0.56, ridged3(sampleCoord * 0.42)) * smoothstep(0.92, 0.70, slopeUp);
-    float snowMask = clamp(snowFactor * (1.0 - cragRibs * 0.94) * (1.0 - seaBasin), 0.0, 1.0);
-    vec3 snowCol = mix(vec3(0.76, 0.85, 0.94), vec3(0.95, 0.97, 1.00), 0.35 + 0.65 * microGrain);
+    // Cohesive granite buttress ribs & wind-scoured couloir rock outcrops (steep rocky ledges stay continuous without snow speckles)
+    float cragField = ridged3(sampleCoord * 0.28);
+    float cragRibs = smoothstep(0.32, 0.56, cragField + 0.05 * (macroVal - 0.5)) * smoothstep(0.89, 0.66, slopeUp);
+    float snowMask = clamp(snowFactor * (1.0 - cragRibs * 0.96) * (1.0 - seaBasin), 0.0, 1.0);
+    vec3 snowCol = mix(vec3(0.76, 0.85, 0.94), vec3(0.96, 0.98, 1.00), 0.36 + 0.64 * microGrain);
     vec3 albedo = mix(groundCol, snowCol, snowMask);
 
-    // Lighting rig: warm low winter alpine sun + deep cobalt sky fill + snow subsurface/specular
+    // Lighting rig: warm low winter alpine sun + deep cobalt sky fill + crevice AO + snow SSS/glints
     float NoL = max(dot(N, sunDir), 0.0);
-    float wrap = max((dot(N, sunDir) + 0.18) / 1.3924, 0.0);
+    float wrap = max((dot(N, sunDir) + 0.16) / 1.3456, 0.0);
+
+    // Crevice / couloir ambient occlusion from macro rock relief and slope
+    float creviceAO = clamp(0.58 + 0.42 * smoothstep(-0.32, 0.32, dMacro.x * fadeMacro) * (0.45 + 0.55 * slopeUp), 0.50, 1.0);
+    creviceAO = mix(creviceAO, 1.0, max(seaBasin, valleyTundra * 0.72));
 
     // Planetary terminator attenuation in cube-sphere mode so night side gently drops into blue starlight
     float planetDay = (uMode == 1) ? smoothstep(-0.18, 0.24, dot(upDir, sunDir)) : 1.0;
     float twilight = (uMode == 1) ? smoothstep(-0.22, 0.05, dot(upDir, sunDir)) * (1.0 - smoothstep(0.05, 0.35, dot(upDir, sunDir))) : 0.0;
-    vec3 sunCol = mix(vec3(1.92, 1.56, 1.22), vec3(2.2, 1.05, 0.48), twilight * 0.85) * planetDay;
+    vec3 sunCol = mix(vec3(1.96, 1.58, 1.24), vec3(2.2, 1.05, 0.48), twilight * 0.85) * planetDay;
     if (uLightMode == 1 || uLightMode == 2) {
         // Grazing mode: crisp warm raking sunlight
-        sunCol = mix(vec3(2.20, 1.52, 0.98), vec3(2.2, 0.95, 0.42), twilight * 0.8) * planetDay;
+        sunCol = mix(vec3(2.24, 1.54, 1.00), vec3(2.2, 0.95, 0.42), twilight * 0.8) * planetDay;
     }
 
-    vec3 skyAmb = vec3(0.11, 0.25, 0.52) * (0.12 + 0.88 * planetDay);
+    vec3 skyAmb = vec3(0.115, 0.255, 0.525) * (0.12 + 0.88 * planetDay);
     vec3 bounceCol = vec3(0.14, 0.18, 0.26) * (0.10 + 0.90 * planetDay);
     float skyHemi = 0.5 + 0.5 * dot(N, upDir);
 
     // Cornice/crest wrap & glacial blue SSS glow at grazing sun
     float sss = pow(clamp(dot(V, -sunDir) * 0.5 + 0.5, 0.0, 1.0), 3.0) * snowMask * (0.25 + 0.75 * wrap) * planetDay;
-    vec3 direct = sunCol * mix(NoL, wrap, snowMask * 0.16);
-    vec3 ambient = mix(bounceCol, skyAmb, skyHemi);
-    vec3 lit = albedo * (direct + ambient) + vec3(0.12, 0.38, 0.65) * sss * 0.32;
+    vec3 direct = sunCol * mix(NoL, wrap, snowMask * 0.14);
+    vec3 ambient = mix(bounceCol, skyAmb, skyHemi) * creviceAO;
+    vec3 lit = albedo * (direct + ambient) + vec3(0.12, 0.38, 0.65) * sss * 0.34;
 
-    // Crystalline snow & oceanic basin specular sheen
+    // Crystalline snow sheen + grazing snow catchlight glints + smooth oceanic specular
     vec3 H = normalize(sunDir + V);
     float NoH = max(dot(N, H), 0.0);
-    float specPow = mix(mix(20.0, 48.0, snowMask), 96.0, seaBasin);
-    float specAmp = mix(mix(0.05, 0.36, snowMask), 0.55, seaBasin) * NoL * planetDay;
-    lit += sunCol * pow(NoH, specPow) * specAmp;
+    float specPow = mix(mix(22.0, 56.0, snowMask), 110.0, seaBasin);
+    float specAmp = mix(mix(0.05, 0.38, snowMask), 0.60, seaBasin) * NoL * planetDay;
+    float glint = pow(NoH, 120.0) * (0.5 + 0.9 * max(dFine.x, 0.0)) * fadeFine * snowMask * NoL * planetDay * 0.45;
+    lit += sunCol * (pow(NoH, specPow) * specAmp + glint);
 
     // Aerial perspective / horizon haze (orbit-to-ground continuous)
     float mu = dot(-V, sunDir);

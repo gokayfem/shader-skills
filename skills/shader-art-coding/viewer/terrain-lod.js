@@ -139,13 +139,13 @@
         let sum = 0.0, amp = 0.5, weight = 1.0, norm = 0.0;
         let x = px, y = py, z = pz;
         for (let i = 0; i < octaves; i++) {
-            const g = gradientNoise3(x, y, z) * 1.25;
-            // C-infinity smooth crest (no C0 derivative jump across quad diagonals)
-            let n = Math.max(0.0, 1.0 - Math.sqrt(g * g + 0.022));
+            const g = gradientNoise3(x, y, z) * 1.32;
+            // C-infinity smooth sharp arête crest (tight eps = 0.0055 avoids pillowy domes and C0 zippering)
+            let n = Math.max(0.0, 1.0 - Math.sqrt(g * g + 0.0055));
             n *= n;
             sum += amp * n * weight;
             norm += amp;
-            weight = Math.min(Math.max(n * 1.85, 0.0), 1.0);
+            weight = Math.min(Math.max(n * 1.95, 0.0), 1.0);
             amp *= 0.5;
             const nx = (0.00 * x + 0.80 * y + 0.60 * z) * 2.07 + 11.31;
             const ny = (-0.80 * x + 0.36 * y - 0.48 * z) * 2.07 + 7.19;
@@ -170,17 +170,19 @@
         const continent = fbm3(wx * 0.85, wy * 0.85, wz * 0.85, 4);
         const uplift = smoothstep(-0.18, 0.44, continent);
 
-        const mainRidges = ridged3(wx * 1.95, wy * 1.95, wz * 1.95, 5);
-        const spurRibs = ridged3(dx * 8.5 + 1.2, dy * 8.5 - 2.4, dz * 8.5 + 0.8, 3);
+        const mainRidges = ridged3(wx * 2.15, wy * 2.15, wz * 2.15, 5);
+        const spurRibs = ridged3(dx * 10.5 + 1.2, dy * 10.5 - 2.4, dz * 10.5 + 0.8, 4);
+        const fineCrags = ridged3(dx * 22.0 - 3.1, dy * 22.0 + 1.9, dz * 22.0 - 0.7, 3);
 
         // Hero alpine snow-ridge divide crossing cube edge (+X,+Y) and cube corner (1,1,1) cleanly in 3D space
-        const dividePlane = (dx - dy) * 0.70710678 + 0.14 * fbm3(dx * 5.2, dy * 5.2, dz * 5.2, 3);
-        const heroMask = smoothstep(0.22, 0.78, dz * 0.6 + 0.55 * (dx + dy) * 0.7071);
-        const heroSpine = Math.exp(-(dividePlane * dividePlane) / 0.011) * heroMask;
-        const heroCrest = heroSpine * (5.2 + 3.2 * ridged3(dx * 6.5, dy * 6.5, dz * 6.5, 4));
+        const dividePlane = (dx - dy) * 0.70710678 + 0.16 * fbm3(dx * 5.8, dy * 5.8, dz * 5.8, 3);
+        const heroMask = smoothstep(0.20, 0.78, dz * 0.6 + 0.55 * (dx + dy) * 0.7071);
+        const heroSpine = Math.exp(-(dividePlane * dividePlane) / 0.0065) * heroMask;
+        const heroCrest = heroSpine * (5.6 + 4.4 * ridged3(dx * 8.2, dy * 8.2, dz * 8.2, 4));
 
-        const base = -2.6 + 2.6 * continent;
-        const mountains = uplift * (0.9 + 10.2 * Math.pow(mainRidges, 1.35)) + (0.25 + 0.75 * uplift) * 1.85 * spurRibs;
+        const base = -2.6 + 2.5 * continent;
+        const mountains = uplift * (0.7 + 11.2 * Math.pow(mainRidges, 1.45))
+                        + (0.28 + 0.72 * uplift) * (2.6 * spurRibs + 0.95 * fineCrags);
         return base + mountains + heroCrest;
     }
 
@@ -191,15 +193,16 @@
         const sz = wz * 0.022;
         const spineX = 14.0 * Math.sin(wz * 0.032) + 5.5 * Math.sin(wz * 0.079);
         const d = wx - spineX;
-        const flankWidth = 38.0 - 12.0 * smoothstep(-5.0, 5.0, d);
-        const flank = Math.exp(-(Math.sqrt(d * d + 8.0) - 2.828427) / flankWidth);
-        const crest = 9.5 + 2.4 * Math.sin(wz * 0.025) + 1.8 * gradientNoise3(wz * 0.04, 1.3, 4.7);
+        const flankWidth = 34.0 - 11.0 * smoothstep(-4.0, 4.0, d);
+        const flank = Math.exp(-(Math.sqrt(d * d + 2.2) - 1.48324) / flankWidth);
+        const crest = 10.2 + 2.8 * Math.sin(wz * 0.025) + 2.2 * gradientNoise3(wz * 0.048, 1.3, 4.7);
 
-        const warp = 0.55 * fbm3(sx + 2.1, 0.37, sz - 1.4, 3);
-        const ridges = ridged3(sx * 1.55 + warp, 0.71, sz * 1.55 - warp, 5);
-        const ribs = ridged3(wx * 0.042, 1.15, wz * 0.042, 3);
-        const valley = smoothstep(24.0, 110.0, Math.abs(d)) * (2.5 + 9.0 * Math.pow(ridges, 1.35));
-        return -1.8 + crest * flank + valley + (0.50 + 1.35 * flank) * ribs + 1.8 * fbm3(sx, 0.25, sz, 3);
+        const warp = 0.58 * fbm3(sx + 2.1, 0.37, sz - 1.4, 3);
+        const ridges = ridged3(sx * 1.75 + warp, 0.71, sz * 1.75 - warp, 5);
+        const ribs = ridged3(wx * 0.058, 1.15, wz * 0.058, 4);
+        const buttress = ridged3(wx * 0.13 - 2.3, 0.42, wz * 0.13 + 1.7, 3);
+        const valley = smoothstep(20.0, 105.0, Math.abs(d)) * (2.2 + 10.5 * Math.pow(ridges, 1.45));
+        return -1.9 + crest * flank + valley + (0.65 + 2.2 * flank) * ribs + (0.35 + 0.9 * flank) * buttress + 1.6 * fbm3(sx, 0.25, sz, 3);
     }
 
     // ---- Cross-Face Quadtree Addressing & 2:1 Balancing ----
