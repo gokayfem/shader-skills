@@ -67,6 +67,7 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Tidal inlet shallow-water & sediment | [Audusse et al., SIAM J. Sci. Comput. 25(6), 2004](https://doi.org/10.1137/S1064827503431090); [Mei, Decaudin and Hu, PG 2007](https://dl.acm.org/doi/10.5555/1338439.1338496); [Lisyarus, Shallow Water](https://lisyarus.github.io/blog/posts/simulating-water-on-gpu.html) | 4-pipe conservative shallow-water solver with hydrostatic face reconstruction, per-cell outflow scaling, liftable sluice gate, and mobile bed sediment |
 
 ## World studies
 

@@ -53,8 +53,11 @@ def main():
             }""")
             assert 2 < mean < 250, (name, mean)
             assert not page.locator("#error").inner_text(), name
-            live = page.evaluate("""() => Object.keys(parameters).every(name => [image, buffer].some(shader =>
-                shader && gl.getUniformLocation(shader.p,name)!==null))""")
+            live = page.evaluate("""() => {
+                const shaders = [image, buffer, ...(typeof passes !== 'undefined' ? passes.map(p => p.shader) : [])];
+                return Object.keys(parameters).every(name => shaders.some(shader =>
+                    shader && gl.getUniformLocation(shader.p, name) !== null));
+            }""")
             assert live, name + ": inactive art control"
             if name == "comb-jelly":
                 before = page.locator("#view").evaluate("c=>c.toDataURL()")

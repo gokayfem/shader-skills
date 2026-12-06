@@ -18,7 +18,44 @@ def multipass_sources(lib):
     common = geometry + (room_dir / "transport.glsl").read_text()
     room = {"image": gt.bundle_source(lib, "#define ROOM_RADIOSITY 1\n" + common + "void mainImage(" + image),
             "buffer-a": gt.bundle_source(lib, common + (room_dir / "buffer-a.glsl").read_text())}
-    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()), "reaction-diffusion": ("simulation", reaction)}
+    tidal_dir = gt.SKILL_DIR / "multipass/tidal-inlet"
+    tidal_common = (tidal_dir / "common.glsl").read_text()
+    tidal = {}
+    for name in ("flux", "state", "diag", "image"):
+        pass_src = (tidal_dir / f"{name}.glsl").read_text()
+        lines = pass_src.splitlines()
+        head = 0
+        while head < len(lines) and (lines[head].lstrip().startswith(("#", "//")) or not lines[head].strip()):
+            head += 1
+        combined = "\n".join(lines[:head]) + "\n\n" + tidal_common + "\n" + "\n".join(lines[head:])
+        tidal[name] = gt.bundle_source(lib, combined, keep_docs=False)
+    return {"room-radiosity": ("radiosity", room), "alpine-cache": ("cache", passes()),
+            "reaction-diffusion": ("simulation", reaction), "tidal-inlet": ("pipeline", tidal)}
+
+
+def pipeline_scene(name, shaders):
+    if name == "tidal-inlet":
+        grid = {"width": 256, "height": 144, "format": "RGBA32F", "filter": "NEAREST", "pingPong": True}
+        return {
+            "kind": "pipeline",
+            "image": shaders["image"],
+            "displayReads": {"iChannel0": "state.curr", "iChannel1": "diag.curr"},
+            "targets": {"state": dict(grid), "flux": dict(grid), "diag": dict(grid)},
+            "passes": [
+                {"name": "flux", "source": shaders["flux"],
+                 "reads": {"iChannel0": "state.prev", "iChannel1": "flux.prev", "iChannel2": "diag.prev"},
+                 "write": "flux.curr", "preserveAlpha": True},
+                {"name": "state", "source": shaders["state"],
+                 "reads": {"iChannel0": "state.prev", "iChannel1": "flux.curr", "iChannel2": "diag.prev"},
+                 "write": "state.curr", "preserveAlpha": True},
+                {"name": "diag", "source": shaders["diag"],
+                 "reads": {"iChannel0": "state.prev", "iChannel1": "state.curr", "iChannel2": "flux.curr", "iChannel3": "diag.prev"},
+                 "write": "diag.curr", "preserveAlpha": True},
+            ],
+            "clock": {"fixedDt": 0.008, "substepsPerFrame": 4, "maxFrameDt": 0.05},
+            "hint": "256 × 144 RGBA32F shallow-water tidal inlet & liftable sluice gate. Adjust knobs and press Reset for initial modes.",
+        }
+    raise ValueError(f"Unknown pipeline scene: {name}")
 
 
 def build(output, check=False):
@@ -35,7 +72,10 @@ def build(output, check=False):
     disk["buffer"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 1")
     disk["cachedImage"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 2")
     for name, (kind, stages) in multipass_sources(lib).items():
-        scenes[name] = {"kind": kind, "image": stages["image"], "buffer": stages["buffer-a"]}
+        if kind == "pipeline":
+            scenes[name] = pipeline_scene(name, stages)
+        else:
+            scenes[name] = {"kind": kind, "image": stages["image"], "buffer": stages["buffer-a"]}
     for scene in scenes.values():
         scene["modes"] = sorted({int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", scene["image"])} | {0})
     assets = gt.SKILL_DIR / "viewer"

@@ -53,3 +53,14 @@ Use `python3 scripts/build_alpine_cache.py output-directory` to generate the two
 This example uses one fixed rectangle. Inside it, bilinear interpolation changes fine ridges and consequently some normal and shadow samples. Outside it, the image shader evaluates the original terrain. Elevation textures are also the underlying representation in GPU geometry clipmaps, where nested levels update around the camera. For a much longer route, that moving representation would avoid falling back to procedural evaluation. [Asirvatham and Hoppe, GPU-based geometry clipmaps](https://hhoppe.com/proj/gpugcm/)
 
 To compare a change, run `python tests/compare_alpine_cache.py` from the repository root. It records bake time, feedback-copy time, paired warm timings, absolute RGB error and side-by-side images at three camera positions. Compare on the target GPU at the intended display and atlas resolutions.
+
+## Tidal inlet with sluice gate and mobile sediment
+
+Use `multipass/tidal-inlet/` with the declarative `kind: "pipeline"` engine in `viewer/viewer.js`. Three ping-ponged `RGBA32F` `NEAREST` targets (`flux`, `state`, `diag`, default `256 × 144`) advance on a fixed clock (`fixedDt = 0.008 s`, `4` substeps/frame) across a `48 m × 32 m` meandering marsh inlet (`X ∈ [-24, 24]`, `Z ∈ [-16, 16]`) bisected by a stone sluice weir at `x = 0`:
+
+1. `flux.glsl` computes non-negative 4-pipe outgoing volumetric fluxes (`m^3/s`) using Audusse hydrostatic face reconstruction across `z_f = max(max(b_self, b_nbr), y_gate_face)` (zero spurious flow on wet-dry banks and closed gates) and Lisyarus-style per-cell outflow scaling `K = min(1.0, h * dx * dz / (dt * sum(out)))` so depth never goes negative.
+2. `state.glsl` updates water depth conservatively, tracks bank wetting/drying (`wetness`), and—when `SEDIMENT_RATE > 0`—advects suspended sediment upwind along exact `flux.curr` with erodibility-weighted scour and deposition that keeps masonry (`inletErodibility == 0`) untouched and preserves `bed + sediment`.
+3. `diag.glsl` records velocity `(vx, vz)` and cumulative boundary water/sediment ledgers (`m^3`), reset at `iFrame == 0`.
+4. `image.glsl` raymarches the heightfield, SDF masonry piers, liftable steel sluice gate, Fresnel/Beer-Lambert water optics, turbidity, and six diagnostic modes (`DEBUG_MODE 0..5`).
+
+Switching `INIT_MODE` to `3` and resetting keeps the evolved bed for a second flood over the altered channel. Reproduce all conservation, lake-at-rest, 3-probe wave-arrival, boundary-ledger, and mobile-sediment checks with `node tests/check_tidal_inlet.mjs`. ([Audusse et al., 2004](https://doi.org/10.1137/S1064827503431090) · [Mei, Decaudin and Hu, 2007](https://dl.acm.org/doi/10.5555/1338439.1338496) · [Lisyarus](https://lisyarus.github.io/blog/posts/simulating-water-on-gpu.html))
