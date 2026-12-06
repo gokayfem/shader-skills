@@ -4,9 +4,9 @@
 [![Release](https://img.shields.io/github/v/release/gokayfem/shader-skills)](https://github.com/gokayfem/shader-skills/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Shader Skills helps coding agents write, debug and optimize procedural GLSL for Shadertoy and WebGL2. Start with an editable scene, change the lighting or geometry, and bundle it into a single shader. The skill includes **197 distinct GLSL function names across 21 modules**, a dependency bundler and a checker. It works with Claude Code, Codex, Cursor, GitHub Copilot and Gemini CLI.
+Shader Skills helps coding agents write, debug and optimize procedural GLSL for Shadertoy and WebGL2. Start with an editable scene, change the lighting or geometry, and bundle it into a single shader. The skill includes **274 distinct GLSL function names across 25 modules**, a dependency bundler and a checker. It works with Claude Code, Codex, Cursor, GitHub Copilot and Gemini CLI.
 
-The full repository includes **27 interactive shader studies** and **two WebGPU worlds**. Use the studies to isolate an effect, then explore how a swimmable kelp forest or a streamed landscape handles visibility, lighting and frame time. [Offline shader viewer](gallery/studies.html) · [WebGPU worlds](worlds/README.md) · [Performance guide](skills/shader-art-coding/references/frame-budgets.md)
+The full repository includes **43 interactive shader studies** and **two WebGPU worlds**. Use the studies to isolate an effect, then explore how a swimmable kelp forest or a streamed landscape handles visibility, lighting and frame time. [Offline shader viewer](gallery/studies.html) · [WebGPU worlds](worlds/README.md) · [Performance guide](skills/shader-art-coding/references/frame-budgets.md)
 
 ```bash
 npx skills add gokayfem/shader-skills
@@ -26,13 +26,15 @@ Choose `shader-art-coding` and your coding agent in the installer. Then ask:
 
 [![Four live shader studies in motion](gallery/studies-motion.webp)](gallery/studies.html)
 
-Open [the self-contained shader viewer](gallery/studies.html) from a local checkout, or download the HTML using GitHub’s **Download raw file** button. It runs offline in a WebGL2 browser. Explore 24 single-pass shaders and three multipass examples. Pause motion, inspect diagnostic views, or switch between fixed resolution and adaptive 30 or 60 fps targets.
+Open [the self-contained shader viewer](gallery/studies.html) from a local checkout, or download the HTML using GitHub’s **Download raw file** button. It runs offline in a WebGL2 browser. Explore the single-pass shaders, multipass simulations, and the opt-in [2:1 balanced mesh terrain (`terrain-lod`)](gallery/studies.html?scene=terrain-lod) study (flat and cube-sphere orbit-to-ground). Pause motion, inspect diagnostic views, or switch between fixed resolution and adaptive 30 or 60 fps targets.
 
 | [![Morpho wing study](gallery/morpho.png)](gallery/morpho.glsl) | [![Comb jelly under side light](gallery/comb-jelly.png)](gallery/comb-jelly.glsl) | [![Lensed accretion disk](gallery/lensed-disk.png)](gallery/lensed-disk.glsl) |
 |---|---|---|
 | **Morpho.** Change the optical period or watch the left and right wings flash as they tilt. | **Comb jelly.** Follow the light along eight rows of beating plates. Turn off the side light to isolate the transparent body. | **Accretion disk.** Lower the camera toward the disk and watch its far side arc over the shadow. Toggle light-path caching. |
 | [![Flow engraving](gallery/streamline-press.png)](gallery/streamline-press.glsl) | [![Reaction-diffusion print at step 400](gallery/reaction-diffusion.png)](gallery/reaction-diffusion) | [![Alpine valley](gallery/alpine-valley.png)](gallery/alpine-cache) |
 | **Streamline press.** Paper grain follows a vector field around a vermilion cylinder. Change its radius to move the stagnation points. | **Reaction–diffusion.** Drag to seed a two-channel feedback simulation. Change the feed and removal rates to grow a different pattern. | **Cached alpine valley.** Move the camera over a retained elevation texture. [Three-camera comparison](gallery/alpine-cache/benchmark.md) |
+| [![Seed-head Gaussian splats](gallery/seed-head-splats.png)](gallery/seed-head-splats.glsl) | | |
+| **Seed-head Gaussian splats.** Anisotropic 3D filament Gaussians with EWA projection, minimum footprint opacity compensation, and near-plane guards. Compare split-screen against supersampled curves. | | |
 
 The [research studies guide](skills/shader-art-coding/references/research-studies.md) links the original papers, explains the approximations and gives a second shot to try for each technique.
 
@@ -187,7 +189,7 @@ which guides scene analysis, procedural reconstruction and visual comparison aga
 | `water` | finite-depth dispersion, analytic wave height/slope/curvature, exact dielectric Fresnel including TIR, RGB Beer-Lambert attenuation |
 | `color` / `tonemap` | exact sRGB curves, Oklab / OkLCh mixing, blackbody colors; AgX (default), AgX punchy, Khronos PBR Neutral, ACES fitted, Reinhard |
 | `volume` / `atmosphere` | HG, dual-lobe, Rayleigh and Cornette-Shanks phase, energy-conserving `volumeStep`, Beer-Powder, analytic height fog; physically based single-scattering sky, sun disk with limb darkening |
-| `camera` / `intersect` / `post` / `debug` | look-at, thin-lens DOF, ortho; analytic sphere/box/plane hits; AA helpers, R2 supersampling offsets, cos⁴ vignette, grain, TPDF dither; distance, normal, id and heat debug views |
+| `camera` / `splat` / `intersect` / `post` / `debug` | look-at, thin-lens DOF, ortho; anisotropic 3D Gaussian EWA projection & footprint compensation; analytic sphere/box/plane hits; AA helpers, R2 supersampling offsets, cos⁴ vignette, grain, TPDF dither; distance, normal, id and heat debug views |
 
 The full catalog with signatures, exactness and uses is
 [`references/library-index.md`](skills/shader-art-coding/references/library-index.md).
@@ -256,8 +258,8 @@ All three water presets and every annotated diagnostic view are compiled and ren
 | Lint + drift | `glsl_tools.py check` | docs and tags on every function, module order, no WebGL1 or sine-hash patterns, reference snippets identical to the library |
 | glslang compile | CI (`checks.yml`) | every library module, reference snippet and template compiles as GLSL ES 3.00 |
 | WebGL2 compile | `tests/` harness | all library/reference/template units and annotated quality/debug variants compile under ANGLE, which also enforces WebGL-only rules |
-| GPU property tests | `tests/properties.py` | 101 tests × 16,384 samples: Lipschitz, exactness, signs, brute-force curve distance, derivatives, divergence, ranges, round trips, facade filtering, water dispersion/Fresnel/attenuation |
-| Renders | harness + gallery | 24 beauty templates plus 32 quality/debug variants; no NaNs or black frames; beauty PNGs saved to `gallery/` |
+| GPU property tests | `tests/properties.py` | 105 tests × 16,384 samples: Lipschitz, exactness, signs, brute-force curve distance, derivatives, divergence, ranges, round trips, facade filtering, water dispersion/Fresnel/attenuation, Gaussian covariance/footprint/near-plane invariants |
+| Renders | harness + gallery | 25 beauty templates plus 37 quality/debug variants; no NaNs or black frames; beauty PNGs saved to `gallery/` |
 | Bundler regressions | `tests/test_bundler.py` | conditional quality macros cannot hide dependencies; annotated variants replace the intended define and reject missing defines |
 | Skill effect | `evals/` (`claude plugin eval`, paid, manual) | output-rule adherence with the skill vs without it on 6 shader tasks, plus no false triggers on 3 near-miss tasks; see [evals/README.md](evals/README.md) |
 

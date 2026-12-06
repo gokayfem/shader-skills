@@ -23,7 +23,8 @@ section with the formulas. The formula files use geometry-first names; this tabl
 | sculpted 3D objects, characters, still lifes | SDF raymarching | `raymarch-sdf.glsl` |
 | landscape, terrain | heightfield march (scaled bound) | `terrain.glsl` |
 | sea, ocean, lake surface | heightfield trace in a wave slab + Fresnel reflection | `ocean.glsl` |
-| clouds, smoke, fog volumes, nebulae, fire | volume integration | `volumetric-clouds.glsl` |
+| clouds, smoke, fog volumes, nebulae, fire | volume integration | `volumetric-clouds.glsl`, `sparse-fog-transport.glsl` |
+| sparse heterogeneous fog, ratio tracking, brick majorant grid | 3D DDA empty-brick skipping + ratio tracking vs fine quadrature | `sparse-fog-transport.glsl`, `multipass/sparse-volume-grid/` |
 | Morpho, iridescent butterfly wing | absorbing wing pigment under angle-dependent scale return | `morpho.glsl` |
 | sea gooseberry, comb jelly | analytic optical path, eight moving comb rows, back-to-front compositing | `comb-jelly.glsl` |
 | black hole, accretion disk | null-ray orbital integration and disk-plane intersections | `lensed-disk.glsl` |

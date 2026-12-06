@@ -45,6 +45,7 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 | [raymarch-sdf](../templates/raymarch-sdf.glsl) | `map`, `material`, `render` | Use the distance slice for shape, IDs for ownership and steps for tracing. A hole visible in the distance slice needs a different fix from a hole that appears only on grazing rays. |
 | [procedural-city](../templates/procedural-city.glsl) | `cityProfile`, `map`, `renderCity` | Track a parcel across cell boundaries in mode 3. Compare its silhouette in mode 4 with its windows in mode 5 before changing either the march bound or facade filtering. |
 | [ribbed-wreck](../templates/ribbed-wreck.glsl) | `sandHeight`, `wreckMap` | Orbit until hull ribs overlap and inspect openings, sand contact and mode 4 at the same angle. A side silhouette can reveal a fused opening hidden in the front view. |
+| [mesh-sdf-baker](../templates/mesh-sdf-baker.glsl) | `sampledSubjectsField`, `sdOctahedronMesh`, `raymarchRefined` | Compare mode 1 (slice contours), mode 3 (sign disagreement), and mode 5 (world error / missed walls) while varying grid resolution, wall thickness, and refined vs naive stepping. |
 
 ### Landscape and plants
 
@@ -52,8 +53,10 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 |---|---|---|
 | [terrain](../templates/terrain.glsl) | `terrainHeight`, `map` | Compare the height field, grazing ridge normals and step count along the horizon. Inspect the shadow view before grading a dark slope. |
 | [alpine-valley](../templates/alpine-valley.glsl) | `alpineValleyMask`, `alpineCeiling`, `traceAlpine` | Trace a skyline ray after altering ridge height. Check that the early-out ceiling still encloses the new terrain and that the material masks follow the edited slope. |
+| [terrain-lod](../viewer/terrain-lod.js) | `balanceQuadtree`, `buildStitchedIndices`, `buildPatchGeometry` | Opt-in WebGL2 mesh study in `gallery/studies.html?scene=terrain-lod`. Toggle `Freeze LOD`, switch flat vs cube-sphere, and inspect mode 1 (grayscale), mode 2 (normals), and mode 3 (seam/LOD wireframe) across cube edges and corners. |
 | [woodland-edge](../templates/woodland-edge.glsl) | `bankDistance`, `dampGround`, `stand` | Follow a cross-section from stream to clearing. Check which species the moisture field favors and whether understory changes beneath the same crowns. |
 | [cloudline-forest](../templates/cloudline-forest.glsl) | `fir`, `projectedErrorPx` | Resize at a fixed time. Mode 4 shows which boughs switch to a crown proxy. Watch adjacent silhouettes through the transition with wind enabled. |
+| [meadow-wind](../templates/meadow-wind.glsl) | `meadowContactField`, `traceMeadowBlades` | Inspect mode 3 for the near-blade to far-cover LOD transition and mode 5 for the contact wake. Orbit or sweep `LOD_BOUNDARY` to verify continuous trail brightness and bend orientation. |
 
 ### Ocean and air
 
@@ -61,7 +64,9 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 |---|---|---|
 | [ocean](../templates/ocean.glsl) | `traceOcean`, `oceanDetail`, `waveKeep` | Compare the nearest crest and the horizon in the normal and foam views. Move the camera to expose distant glint shimmer and missed grazing intersections. |
 | [coastal-water](../templates/coastal-water.glsl) | `coastBed`, `coastWaves`, `traceCoast`, `renderCoast` | Follow a ray from water entry to bed. Compare mode 1 optical path, mode 5 Fresnel and mode 6 transmission at shallow and deep points before tuning water color. |
+| [salt-marsh](../templates/salt-marsh.glsl) | `smTerrainHeight`, `smSampleField`, `smDebugOverlay`, `renderSaltMarsh` | Inspect socket edges and elevation levels in mode 1, outlet-graph reachability in mode 3, top-down WavesMask shoreline bands in mode 4, dry-levee clearance vs test tide in mode 5, and failed-seed contradictions in mode 6. |
 | [volumetric-clouds](../templates/volumetric-clouds.glsl) | `cloudDensity`, `render` | Use mode 5 for density/transmittance and mode 6 for illumination. Compare a sunlit edge and a thick core with the same exposure. |
+| [sparse-fog-transport](../templates/sparse-fog-transport.glsl) | `traceBrickRatio`, `traceNaiveRatio`, `traceQuadrature` | Switch `TRANSPORT_MODE` between brick-DDA ratio tracking, naive majorant tracking, and quadrature. Compare mode 4 evaluation cost across the empty gap and mode 5 optical depth. |
 | [tide-observatory](../templates/tide-observatory.glsl) | `landHeight`, `mainImage` | At fixed framing, vary tidal height and lunar phase separately. Mode 3 separates cloud coverage, moon illumination and land silhouette. |
 
 ### Underwater subjects and optics
@@ -73,12 +78,14 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 | [comb-jelly](../templates/comb-jelly.glsl) | `waterField`, `combSurface` | Use mode 3 to track front rows, rear rows and thickness. Inspect the silhouette where the two interfaces approach one another. |
 | [morpho](../templates/morpho.glsl) | `wingOutline`, `wingColor` | Sweep the light at fixed framing and exposure. The scale return should vary while veins, pigment margin and wing outline remain registered. |
 | [lensed-disk](../templates/lensed-disk.glsl) | `diskTransfer`, `diskLight` | Use mode 3 to distinguish direct and higher-order disk images and the capture region. Check where the far side appears as the viewpoint changes. |
+| [seed-head-splats](../templates/seed-head-splats.glsl) | `splatProject2D`, `renderSplats`, `renderCurveReference` | Tilt end-on and cross the near plane while comparing mode 1 (2D ellipses), mode 4 (hit cost and near-plane fade), and mode 6 (split against supersampled curves). |
 
 ### Illumination
 
 | Working source | Follow in the code | Review the adaptation |
 |---|---|---|
 | [pigment-chamber](../templates/pigment-chamber.glsl) | `clearSegment`, `panelLight`, `wallBounce` | Move the emitter at fixed exposure. Mode 6 separates direct, left-wall and right-wall contributions. Inspect a receiver beside the sphere where visibility changes. |
+| [curled-leaf](../templates/curled-leaf.glsl) | `leafSheetY`, `leafOptics`, `leafReferenceTransport` | Sweep the lamp across the fold at fixed exposure. Modes 1–3 separate direct self-shadowing, chlorophyll green crease bounce + thin-leaf transmission, and directly integrated reference. |
 
 ## Effects with persistent state
 
@@ -86,7 +93,12 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 |---|---|---|---|
 | Reaction diffusion | [Solver](../multipass/reaction-diffusion/buffer-a.glsl) → [display](../multipass/reaction-diffusion/image.glsl) | Buffer A reads the prior floating-point RG concentrations. Nearest texel reads and clamped neighbor coordinates define the boundary. The display samples the current buffer. | Restart from frame zero and compare at the same iteration. Inject a seed near an edge and inspect both concentrations to distinguish a solver fault from a palette change. |
 | Cached mountain heights | [Atlas writer](../multipass/alpine-cache/buffer-a.glsl) → [height lookup](../multipass/alpine-cache/lookup.glsl) | R stores height. GB carry buffer dimensions. The lookup maps bounds to texel centers, samples linearly and evaluates the exact function outside the rectangle. | Compare against the uncached valley on either side of the atlas edge. Resize the buffer and inspect the first frame. If you make the terrain editable, add invalidation for the changed parameters. |
+| Sparse brick-grid volume | [Grid baker](../multipass/sparse-volume-grid/buffer-a.glsl) → [brick lookup](../multipass/sparse-volume-grid/lookup.glsl) | Buffer A packs the 65 × 33 × 33 density lattice (`y < 165`) and `+1`-padded 16 × 8 × 8 brick majorants (`165 <= y < 173`) in `RGBA32F`. | Compare brick-DDA ratio tracking against fine quadrature on the same trilinear grid (`TRANSPORT_MODE` 0 vs 2), and confirm zero bound violations in mode 4/6. |
 | Room radiosity | [Iteration](../multipass/room-radiosity/buffer-a.glsl) and [patch transport](../multipass/room-radiosity/transport.glsl) | A 20 × 4 texture stores diffuse patch radiance. Each iteration gathers from the previous one. The moving lamp changes the lighting solution. | Inspect direct-only, first bounce and converged views at fixed exposure. Move the lamp while paused and check when the old solution is replaced. |
+| Relightable leaf transfer | [SH atlas baker](../multipass/curled-leaf/buffer-a.glsl) and [atlas lookup](../multipass/curled-leaf/transport.glsl) | A 512 × 64 RGBA16F texture stores 16 real SH bands (L=0..3) separately for front and back arriving irradiance over 32 × 32 leaf UV texels, baked once on load. | Compare Transfer reconstruction (SH-L2), Coarse proxy (8×8), Order-3 SH and 24-ray Reference under bright grazing light across the crease. Inspect mode 6 for error and negative-lobe ringing. |
+| Grass contact field | [Toroidal solver](../multipass/grass-contact/buffer-a.glsl) → [meadow LOD display](../multipass/grass-contact/image.glsl) | A 128 × 129 RGBA32F buffer stores world-anchored `(disp.x, disp.z, weight, packedVel)` plus `currOriginCell` in row `y=128`. Fixed `1/60` s steps clear newly exposed rows/cols. | Teleport `PROBE_X`/`PROBE_Z` beyond 32 m to verify zero stale tracks, replay at 30 vs 120 FPS via `stepDisplay`, and inspect the trail across `LOD_BOUNDARY` in modes 0, 3, and 5. |
+| Baked 3D mesh SDF | [Slice atlas baker](../multipass/mesh-sdf-baker/buffer-a.glsl) → [refined tracer](../multipass/mesh-sdf-baker/image.glsl) | A 1024 × 512 `RGBA16F` texture packs 128 × 64 × 64 isotropic Z-slices (8 × 8 tiles) with linear filtering. Re-bakes when wall thickness or cutaway changes. | Compare mode 5 missed-wall markers under refined vs naive stepping and lower wall thickness below one voxel to observe expected thin-wall collapse. |
+| 2D JFA slice | [Jump flood pass](../multipass/jfa-2d-slice/buffer-a.glsl) → [error display](../multipass/jfa-2d-slice/image.glsl) | Ping-pong 256 × 256 `RGBA32F` nearest targets carry seed coordinates in RG, valid flag in B, and sign in A across 10 JFA+1 passes. | Inspect mode 0 split comparison and mode 4 pixel-error heatmap while sliding `SLICE_Z` to characterize seed quantization and jump artifacts. |
 
 **Diagnosing an atlas seam.** The [pass assembler](../scripts/build_alpine_cache.py) combines the writer and lookup fragments with [shared bounds](../multipass/alpine-cache/domain.glsl) and the exact height function from the alpine template. From the skill directory, run `python3 scripts/build_alpine_cache.py <output-directory>` for standalone Buffer A and Image passes. Plot signed cached-minus-exact height along all four edges, sampling boundary texel centers and points halfway between them. Expect agreement at the centers within storage precision. Between centers, linear interpolation can leave a residual even with the correct coordinates. Compare normals at fixed lighting if heights agree but the seam remains visible. The [offline viewer](../viewer/viewer.js) uses a fixed 1536 × 1536 atlas. To exercise invalidation, change the atlas allocation itself, run the writer before display, and inspect the stored dimensions on the first new frame.
 
@@ -102,10 +114,10 @@ Read the [function index](library-index.md) for signatures. Use the groups below
 
 | Operation | Module sources | What to verify at the call site |
 |---|---|---|
-| Place or trace a feature | [common](../glsl/common.glsl), [camera](../glsl/camera.glsl), [intersect](../glsl/intersect.glsl), [raymarch](../glsl/raymarch.glsl) | Check world versus view space, whether ray direction has unit length, and whether returned distances use the same ray origin. Inspect hit depth or step count. |
+| Place or trace a feature | [common](../glsl/common.glsl), [camera](../glsl/camera.glsl), [splat](../glsl/splat.glsl), [intersect](../glsl/intersect.glsl), [raymarch](../glsl/raymarch.glsl) | Check world versus view space, whether ray direction has unit length, and whether returned distances use the same ray origin. Inspect hit depth or step count. |
 | Construct a silhouette | [sdf2d](../glsl/sdf2d.glsl), [sdf3d](../glsl/sdf3d.glsl), [domain](../glsl/domain.glsl), [operators](../glsl/operators.glsl) | Evaluate the primitive in local space. Check sign, bounds after deformation and neighboring copies. Inspect a slice through the join. |
 | Distribute and filter detail | [hash](../glsl/hash.glsl), [noise](../glsl/noise.glsl), [pattern](../glsl/pattern.glsl), [architecture](../glsl/architecture.glsl) | Choose stable IDs for variation. Set the frequency in the intended coordinate space and filter against the pixel footprint. Track one parcel or motif during a camera move. |
-| Transport light | [shading](../glsl/shading.glsl), [atmosphere](../glsl/atmosphere.glsl), [volume](../glsl/volume.glsl), [water](../glsl/water.glsl), [relativity](../glsl/relativity.glsl) | Follow the path that carries light to the camera. Check which functions expect a direction toward the light, a path length, an extinction coefficient or a dimensionless orbital radius. Isolate each contribution before grading. |
+| Transport light | [shading](../glsl/shading.glsl), [transfer](../glsl/transfer.glsl), [atmosphere](../glsl/atmosphere.glsl), [volume](../glsl/volume.glsl), [water](../glsl/water.glsl), [relativity](../glsl/relativity.glsl) | Follow the path that carries light to the camera. Check which functions expect a direction toward the light, a path length, an extinction coefficient or a dimensionless orbital radius. Isolate each contribution before grading. |
 | Finish and inspect the image | [color](../glsl/color.glsl), [tonemap](../glsl/tonemap.glsl), [post](../glsl/post.glsl), [debug](../glsl/debug.glsl) | Trace linear and encoded values through exposure, tone mapping, antialiasing and display. Compare an intermediate field with the final image at the same pixel. |
 
 ## Joining examples in one deliverable

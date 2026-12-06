@@ -119,6 +119,12 @@ Rules that keep it believable:
   linings.
 - Jitter the march start per pixel (`interleavedGradientNoise(floor(fragCoord), iFrame)`) to trade slicing bands
   for fine noise; exit once transmittance drops below 0.01.
+- Sparse heterogeneous volumes: separate homogeneous analytic transmission (`slabTransmittance`) from bounded
+  stochastic tracking (`deltaTrackFreeFlight`, `ratioTrackStep`, `deltaTrackAccept`) and deterministic reference
+  quadrature (`quadratureStep`). Pack discrete 3D grids into 2D atlases (`atlasCoord3D`, `sampleTrilinearAtlas`)
+  with a `+1`-padded `(BRICK_SIZE + 1)^3` brick majorant table (`brickMajorantFetch`) and skip empty bricks via 3D
+  DDA (`brickDdaInit`, `brickDdaStep`) with finite loop caps and bound-violation counters. See
+  `templates/sparse-fog-transport.glsl` and `multipass/sparse-volume-grid/`.
 
 ## Exposure and tonemapping
 

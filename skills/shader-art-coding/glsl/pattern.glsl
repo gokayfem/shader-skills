@@ -58,6 +58,15 @@ float hexEdgeDistance(vec2 local) {
     return 0.5 - max(a.x, dot(a, vec2(0.5, 0.8660254)));
 }
 
+/// C2-smooth interior mask on a hexGrid cell: 0 with zero slope at the hex boundary, 1 inside margin from edges.
+/// Multiply procedural breakup noise by this window to keep socket profiles continuous across tile joins.
+/// @use connected hex terrain, marsh channel interior breakup, seam-free WFC tiles
+/// @range [0,1]
+float hexInteriorWindow(vec2 local, float margin) {
+    float t = clamp(hexEdgeDistance(local) / max(margin, 1e-4), 0.0, 1.0);
+    return clamp(t * t * t * (t * (t * 6.0 - 15.0) + 10.0), 0.0, 1.0);
+}
+
 /// Truchet tiling of quarter-circle arcs, randomly flipped per cell. Returns signed distance to arcs of half-width w.
 /// @use maze-like ornaments, pipes, Celtic-style weaves, procedural circuitry
 float truchetArcs(vec2 p, float w) {

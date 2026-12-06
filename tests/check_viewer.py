@@ -53,8 +53,11 @@ def main():
             }""")
             assert 2 < mean < 250, (name, mean)
             assert not page.locator("#error").inner_text(), name
-            live = page.evaluate("""() => Object.keys(parameters).every(name => [image, buffer].some(shader =>
-                shader && gl.getUniformLocation(shader.p,name)!==null))""")
+            live = page.evaluate("""() => {
+                const shaders = [image, buffer, ...(typeof passes !== 'undefined' ? passes.map(p => p.shader) : [])];
+                return Object.keys(parameters).every(name => shaders.some(shader =>
+                    shader && gl.getUniformLocation(shader.p, name) !== null));
+            }""")
             assert live, name + ": inactive art control"
             if name == "comb-jelly":
                 before = page.locator("#view").evaluate("c=>c.toDataURL()")
@@ -104,6 +107,42 @@ def main():
                     return {changed,coated,clear};
                 }""")
                 assert all(value > 0 for value in masks.values()), masks
+            if name == "salt-marsh":
+                assert modes == ["0", "1", "2", "3", "4", "5", "6"], modes
+                before = page.locator("#view").evaluate("c=>c.toDataURL()")
+                solved = page.evaluate("""() => ({
+                    ok: window.LAST_SALT_MARSH_SOLVE?.ok,
+                    verifOk: window.LAST_SALT_MARSH_SOLVE?.verification?.ok,
+                    seed: window.LAST_SALT_MARSH_SOLVE?.seed,
+                    states: window.LAST_SALT_MARSH_SOLVE?.cellStates,
+                })""")
+                assert solved["ok"] and solved["verifOk"], solved
+                tide_slider = page.get_by_label("Tide (m)", exact=False)
+                tide_slider.fill("0.55")
+                assert page.locator("#view").evaluate("c=>c.toDataURL()") != before
+                tide_slider.fill("0.1")
+                seed_slider = page.get_by_role("slider", name="Seed", exact=True)
+                alt_seed = "42" if solved["seed"] != 42 else "19"
+                seed_slider.fill(alt_seed)
+                alt_states = page.evaluate("window.LAST_SALT_MARSH_SOLVE?.cellStates")
+                assert alt_states != solved["states"] and page.locator("#view").evaluate("c=>c.toDataURL()") != before
+                seed_slider.fill(str(solved["seed"]))
+                page.select_option("#mode", "6")
+                solved_m6 = page.locator("#view").evaluate("c=>c.toDataURL()")
+                failed_slider = page.get_by_label("Failed seed", exact=False)
+                failed_slider.fill("1")
+                failed = page.evaluate("""() => ({
+                    ok: window.LAST_SALT_MARSH_SOLVE?.ok,
+                    seed: window.LAST_SALT_MARSH_SOLVE?.seed,
+                    pub: window.SaltMarshSolver?.PUBLISHED_FAILED_SEED,
+                    constraint: window.LAST_SALT_MARSH_SOLVE?.failure?.constraint,
+                    hint: element('hint').textContent,
+                })""")
+                assert failed["ok"] is False and failed["seed"] == failed["pub"] and failed["constraint"] in failed["hint"], failed
+                assert page.locator("#view").evaluate("c=>c.toDataURL()") != solved_m6
+                failed_slider.fill("0")
+                page.select_option("#mode", "0")
+                assert not page.locator("#error").inner_text(), name
             checks[name] = round(mean, 2)
         page.select_option("#scene", "room-radiosity")
         radiance = page.evaluate("""() => {
@@ -129,6 +168,26 @@ def main():
         before = page.locator("#view").evaluate("c=>c.toDataURL()")
         lamp.fill("-0.7")
         assert page.locator("#view").evaluate("c=>c.toDataURL()") != before
+        page.select_option("#scene", "curled-leaf-transfer")
+        leaf_transfer = page.evaluate("""() => {
+            const t = targets[0], rgb = new Float32Array(t.w * t.h * 4);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+            gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.FLOAT, rgb);
+            if (gl.getError() !== gl.NO_ERROR) throw Error('Leaf transfer atlas readback failed');
+            let finite = true, front = 0, back = 0;
+            const half = (t.h / 2) * t.w * 4;
+            for (let i = 0; i < rgb.length; i += 4) {
+                if (!Number.isFinite(rgb[i]) || !Number.isFinite(rgb[i+1]) || !Number.isFinite(rgb[i+2]) || !Number.isFinite(rgb[i+3])) finite = false;
+                const v = Math.abs(rgb[i]) + Math.abs(rgb[i+1]) + Math.abs(rgb[i+2]) + Math.abs(rgb[i+3]);
+                if (i < half) front += v; else back += v;
+            }
+            return {w: t.w, h: t.h, finite, front: front > 1, back: back > 1};
+        }""")
+        assert leaf_transfer["finite"] and leaf_transfer["front"] and leaf_transfer["back"], leaf_transfer
+        leaf_lamp = page.get_by_label("Lamp angle", exact=False)
+        leaf_before = page.locator("#view").evaluate("c=>c.toDataURL()")
+        leaf_lamp.fill("1.05")
+        assert page.locator("#view").evaluate("c=>c.toDataURL()") != leaf_before
         page.select_option("#scene", "lensed-disk")
         comparison = page.evaluate("""count => {
             const direct=link(scene.image), bytes=canvas.width*canvas.height*4;
@@ -186,8 +245,33 @@ def main():
         img = data.pop("img")
         if args.save_simulation:
             (ROOT / "gallery/reaction-diffusion.png").write_bytes(base64.b64decode(img.split(",")[1]))
+        page.select_option("#scene", "duct-smoke")
+        page.click("#reset")
+        page.click("#step")
+        assert page.locator("#clock").inner_text() == "Step 2"
+        cam_before = page.locator("#view").evaluate("c=>c.toDataURL()")
+        page.get_by_role("slider", name="Camera orbit").fill("1.2")
+        assert page.locator("#view").evaluate("c=>c.toDataURL()") != cam_before
+        duct_check = page.evaluate("""() => {
+            reset();
+            stepDuct(8);
+            const diag = duct.diag;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, diag.fb);
+            const arr = new Float32Array(diag.w * diag.h * 4);
+            gl.readPixels(0, 0, diag.w, diag.h, gl.RGBA, gl.FLOAT, arr);
+            if (gl.getError() !== gl.NO_ERROR) throw Error('Duct readback failed');
+            let pre2 = 0, post2 = 0, n = 0;
+            for (let i = 0; i < arr.length; i += 4) {
+                if (!Number.isFinite(arr[i]) || !Number.isFinite(arr[i + 3])) throw Error('Nonfinite duct field');
+                pre2 += arr[i + 2] * arr[i + 2];
+                post2 += arr[i + 3] * arr[i + 3];
+                n++;
+            }
+            return { preDivL2: Math.sqrt(pre2 / n), postDivL2: Math.sqrt(post2 / n) };
+        }""")
+        assert duct_check["postDivL2"] < duct_check["preDivL2"] * 0.1, duct_check
         assert not errors, errors
-        print(json.dumps({"scenes": len(checks), "meanRGB": checks, "simulation": data, "diskTransfer": comparison}, indent=2))
+        print(json.dumps({"scenes": len(checks), "meanRGB": checks, "simulation": data, "ductSmoke": duct_check, "diskTransfer": comparison}, indent=2))
 
 
 if __name__ == "__main__":
