@@ -15,8 +15,10 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-from playwright.sync_api import sync_playwright
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "build" / "temporal-reproject"
@@ -322,12 +324,16 @@ EVAL_DETERMINISM_AND_RESET_JS = """
 
 
 def decode_png(data_url: str) -> Image.Image:
+    from PIL import Image
+
     from io import BytesIO
     raw = base64.b64decode(data_url.split(",", 1)[1])
     return Image.open(BytesIO(raw)).convert("RGB")
 
 
 def save_grid(panels: list[tuple[str, Image.Image]], out_path: Path, cols: int = 3) -> None:
+    from PIL import Image, ImageDraw
+
     if not panels:
         return
     w, h = panels[0][1].size
@@ -344,6 +350,8 @@ def save_grid(panels: list[tuple[str, Image.Image]], out_path: Path, cols: int =
 
 
 def main() -> int:
+    from playwright.sync_api import sync_playwright
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--width", type=int, default=480)
     parser.add_argument("--height", type=int, default=270)
