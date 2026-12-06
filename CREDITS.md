@@ -45,6 +45,7 @@ default to CC BY-NC-SA 3.0, which is incompatible with MIT.
 | Finite-depth gravity-wave dispersion | [MIT Marine Hydrodynamics lecture 20](https://ocw.mit.edu/courses/2-20-marine-hydrodynamics-13-021-spring-2005/5d48a5937971d973fd8ca90c051a83f8_lecture20.pdf) | mathematical relation, original implementation |
 | Exact dielectric Fresnel and Beer-Lambert attenuation | [PBRT reflection/transmission](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission), [transmittance](https://www.pbr-book.org/4ed/Volume_Scattering/Transmittance) | equations reimplemented; no PBRT source copied |
 | Coastal refraction pipeline comparison | [GPU Gems 2 chapter 19, Generic Refraction Simulation](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation) | reference for scene-buffer alternatives; local coastal shader traces a procedural heightfield instead |
+| Anisotropic 3D Gaussian EWA covariance projection, energy-preserving minimum footprint clamping, and near-plane / eigenvalue validation | Zwicker et al., "EWA Splatting" (IEEE TVCG 2002); Kerbl et al., "3D Gaussian Splatting" (SIGGRAPH 2023); Yu et al., "Mip-Splatting" (CVPR 2024); [MichaelMoroz/VRChatGaussianSplatting (`GSMath.cginc` L74)](https://github.com/MichaelMoroz/VRChatGaussianSplatting/blob/b9e3db370ce017460eeb96e70ddc6a7c3eeb48c1/Shaders/GSMath.cginc#L74) | formulas and near-plane/eigenvalue safety checks reimplemented in original GLSL/JS; no third-party source copied |
 
 
 ## Material and vegetation studies

@@ -25,6 +25,7 @@ Tags: **exact** is a true Euclidean distance, safe for blending, AO, shadows and
 - [intersect](#intersect) - analytic ray-primitive intersections
 - [relativity](#relativity) - null rays in a Schwarzschild orbital plane, in units of the Schwarzschild radius.
 - [camera](#camera) - look-at frames, primary rays, field of view, thin-lens depth of field
+- [splat](#splat) - anisotropic 3D Gaussian primitives, EWA covariance projection, finite eigenvalue validation, minimum screen footprint clamping with energy-preserving opacity compensation, and near-plane guards
 - [shading](#shading) - BRDF terms and practical lighting models
 - [water](#water) - finite-depth wave dispersion, analytic wave derivatives, exact dielectric Fresnel and RGB attenuation
 - [color](#color) - transfer functions, perceptual color (Oklab / OkLCh), palettes, luminance, blackbody light colors
@@ -244,6 +245,18 @@ camera: look-at frames, primary rays, field of view, thin-lens depth of field. C
 - `void thinLensRay(mat3 cam, vec2 uv, float focal, float aperture, float focusDist, vec2 xi, inout vec3 ro, out vec3 rd)` - Thin-lens depth of field. Moves the ray origin over a lens disk of radius aperture, and re-aims it so that points at distance focusDist stay sharp. xi is a pair of uniform random numbers in [0,1) (e.g. hash22 of the pixel and frame). Average many samples (AA loop or multipass accumulation). *Use: macro shots, product renders, cinematic focus pulls, bokeh.*
 - `void orthoRay(mat3 cam, vec2 uv, float size, inout vec3 ro, out vec3 rd)` - Orthographic ray: parallel rays from a plane of half-height `size` centered on ro. *Use: isometric scenes, technical illustrations, flat diorama looks.*
 - `float projectedErrorPx(float worldError, float depth, float focal, float imageHeight)` - Project a world-space transverse error into pixels at positive camera-space depth, with vertical FOV focal length. *Use: cluster refinement thresholds, selecting vegetation detail, silhouette error budgets.*
+
+## splat
+
+splat: anisotropic 3D Gaussian primitives, EWA covariance projection, finite eigenvalue validation, minimum screen footprint clamping with energy-preserving opacity compensation, and near-plane guards. Formulas follow Zwicker et al. (EWA Splatting, 2001/2002) and Kerbl et al. (3DGS, 2023), with near-plane rejection and eigenvalue checks inspired by Michael Moroz (VRChatGaussianSplatting).
+
+- `mat3 splatCov3D(vec3 axis, float sigmaAlong, float sigmaAcross)` / `mat3 splatCov3D(mat3 basis, vec3 sigma)` - Build a symmetric 3D covariance matrix aligned to `axis` with longitudinal std-dev `sigmaAlong` and transverse std-dev `sigmaAcross` (both in world units). *Use: anisotropic filaments, grass blades, hair segments, stretched pollen grains.*
+- `vec2 splatEigenvalues2D(vec3 cov2D)` - Eigenvalues (lambdaMax, lambdaMin) of a symmetric 2x2 covariance stored as vec3(xx, xy, yy). Uses the sum-of-squares discriminant to avoid catastrophic cancellation when eigenvalues are close. *Use: ellipse semi-axis bounds, anisotropy diagnostics, footprint validation.*
+- `bool splatValidCov2D(vec3 cov2D, float maxVarPx)` - Validate that a projected 2x2 covariance has finite entries, strictly positive eigenvalues, and major variance at most `maxVarPx` (guarding against near-plane giant-quad blowups). *Use: rejecting degenerate or exploding splats before rasterization.*
+- `vec4 splatClampFootprint(vec3 cov2D, float minVarPx, float maxVarPx, out float opacityScale)` - Clamp a projected 2D covariance (in px^2) with an isotropic low-pass variance `minVarPx`, returning vec4(invCovXX, invCovXY, invCovYY, radius3SigmaPx) and the energy-preserving `opacityScale` = sqrt(det(raw) / det(clamped)). Returns vec4(0) and opacityScale = 0 on invalid input. *Use: preventing subpixel shimmer and vanishing while conserving integrated screen opacity.*
+- `bool splatProject2D(vec3 pWorld, mat3 cov3D, vec3 ro, mat3 cam, float focal, vec2 resolution, float nearZ, float nearFade, float minVarPx, float maxRadiusPx, out vec2 centerPx, out vec3 conic, out float radiusPx, out float viewDepth, out float opacityComp)` - Project a world-space 3D Gaussian (pWorld, cov3D) into screen-pixel EWA ellipse parameters. `cam` is cameraMatrix(ro, ta, roll); `focal` is fovToFocal(fovDeg); `resolution` is iResolution.xy. Rejects splats crossing or behind `nearZ` BEFORE Jacobian evaluation, fades smoothly across `nearFade`, clamps peripheral Jacobian slopes, validates finite positive eigenvalues, and compensates opacity. Outputs `centerPx` (relative to screen center), `conic` (inv cov2D), `radiusPx`, `viewDepth`, `opacityComp`. *Use: real-time 3D Gaussian splatting of filaments, pollen, hair, particles.*
+- `float splatEval2D(vec2 pixelOffsetPx, vec3 conic)` - Evaluate the 2D elliptical Gaussian weight at `pixelOffsetPx = fragPx - centerPx` for `conic` = inv(cov2D). Smoothly tapers to 0 at 3 sigma (Mahalanobis^2 = 9) to avoid hard bounding-ellipse rings. *Use: rasterizing projected 2D Gaussian splats.*
+- `void splatFrontToBackStep(inout vec3 accumCol, inout float transmittance, vec3 radiance, float alpha)` - Accumulate one front-to-back alpha-blended splat contribution into radiance and transmittance. *Use: compositing depth-sorted Gaussian splats in front-to-back order.*
 
 ## shading
 

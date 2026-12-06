@@ -450,4 +450,89 @@ PROPERTIES = [
         int f = 0;
         if (abs(i[0][0] - 1.0) + abs(i[1][1] - 1.0) + abs(i[2][2] - 1.0) + abs(i[0][1]) + abs(i[0][2]) + abs(i[1][2]) > 1e-3) f |= 1;
         return f;""", {"1": 0.002}),   # degenerate when looking straight up/down
+    ("splatCov3D is symmetric and preserves directional variances", """
+        vec3 axis = normalize(a.xyz - 0.5 + vec3(0.0, 1e-3, 0.0));
+        float sAlong = 0.05 + 0.5 * b.x;
+        float sAcross = 0.002 + 0.04 * b.y;
+        mat3 C = splatCov3D(axis, sAlong, sAcross);
+        vec3 ortho = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+        int f = 0;
+        if (abs(C[0][1] - C[1][0]) + abs(C[0][2] - C[2][0]) + abs(C[1][2] - C[2][1]) > 1e-6) f |= 1;
+        if (abs(dot(axis, C * axis) - sAlong * sAlong) > 1e-5) f |= 2;
+        if (abs(dot(ortho, C * ortho) - sAcross * sAcross) > 1e-5) f |= 4;
+        mat3 B = cameraMatrix(vec3(0.0), axis, b.z * 6.0);
+        vec3 sig = vec3(0.02 + 0.2 * a.w, 0.01 + 0.1 * b.w, 0.03 + 0.3 * b.x);
+        mat3 C2 = splatCov3D(B, sig);
+        vec3 dir = normalize(b.xyz - 0.5 + 1e-3);
+        float q = dot(dir, C2 * dir);
+        float lo = min(sig.x, min(sig.y, sig.z));
+        float hi = max(sig.x, max(sig.y, sig.z));
+        if (q < lo * lo - 1e-5 || q > hi * hi + 1e-5) f |= 8;
+        return f;""", {}),
+    ("splatEigenvalues2D and splatValidCov2D check trace, det, and reject invalid covariances", """
+        float ang = a.x * TAU;
+        vec2 e0 = vec2(cos(ang), sin(ang));
+        vec2 e1 = vec2(-e0.y, e0.x);
+        float l0 = 0.01 + 12.0 * a.y;
+        float l1 = 0.005 + 8.0 * a.z;
+        mat2 M = outerProduct(e0, e0) * l0 + outerProduct(e1, e1) * l1;
+        vec3 cov = vec3(M[0][0], M[0][1], M[1][1]);
+        vec2 lam = splatEigenvalues2D(cov);
+        int f = 0;
+        if (lam.x < lam.y - 1e-5) f |= 1;
+        if (abs((lam.x + lam.y) - (cov.x + cov.z)) > 1e-4) f |= 2;
+        if (abs(lam.x * lam.y - (cov.x * cov.z - cov.y * cov.y)) > 1e-3) f |= 4;
+        if (!splatValidCov2D(cov, 100.0)) f |= 8;
+        if (splatValidCov2D(vec3(1.0, 2.0, 1.0), 100.0)) f |= 16;   // indefinite (det = -3)
+        if (splatValidCov2D(vec3(500.0, 0.0, 1.0), 100.0)) f |= 32; // exceeds maxVarPx
+        return f;""", {}),
+    ("splatClampFootprint conserves 2D Gaussian integral and inverts clamped covariance", """
+        float ang = a.x * TAU;
+        vec2 e0 = vec2(cos(ang), sin(ang));
+        vec2 e1 = vec2(-e0.y, e0.x);
+        float l0 = 0.02 + 25.0 * a.y * a.y;
+        float l1 = 0.0005 + 0.5 * a.z * a.z;
+        mat2 M = outerProduct(e0, e0) * l0 + outerProduct(e1, e1) * l1;
+        vec3 cov = vec3(M[0][0], M[0][1], M[1][1]);
+        float minVar = 0.25;
+        float comp = 0.0;
+        vec4 clamped = splatClampFootprint(cov, minVar, 1e4, comp);
+        vec3 covF = cov + vec3(minVar, 0.0, minVar);
+        vec2 lamRaw = splatEigenvalues2D(cov);
+        vec2 lamF = splatEigenvalues2D(covF);
+        mat2 A = mat2(covF.x, covF.y, covF.y, covF.z);
+        mat2 B = mat2(clamped.x, clamped.y, clamped.y, clamped.z);
+        mat2 prod = A * B;
+        int f = 0;
+        if (comp <= 0.0 || comp > 1.0 + 1e-5) f |= 1;
+        if (lamF.y < minVar - 1e-5) f |= 2;
+        if (abs(comp * sqrt(lamF.x * lamF.y) - sqrt(lamRaw.x * lamRaw.y)) > 1e-4) f |= 4;
+        if (abs(prod[0][0] - 1.0) + abs(prod[1][1] - 1.0) + abs(prod[0][1]) + abs(prod[1][0]) > 2e-3) f |= 8;
+        return f;""", {}),
+    ("splatProject2D rejects near-plane crossings and bounds valid subpixel projections", """
+        vec3 ro = vec3(0.0, 0.0, 2.0);
+        mat3 cam = cameraMatrix(ro, vec3(0.0), 0.0);
+        float focal = 1.8;
+        vec2 res = vec2(640.0, 360.0);
+        float nearZ = 0.15;
+        float nearFade = 0.08;
+        float minVar = 0.25;
+        float maxRad = 220.0;
+        vec3 axis = normalize(a.xyz - 0.5 + vec3(0.0, 1.0, 0.0));
+        mat3 cov3D = splatCov3D(axis, 0.03, 0.002);
+        vec2 cPx; vec3 conic; float rPx, zV, op;
+        int f = 0;
+        // Behind camera or inside near plane must always reject cleanly without exploding.
+        vec3 pNear = ro + cam[2] * (nearZ * (0.1 + 0.89 * b.x));
+        if (splatProject2D(pNear, cov3D, ro, cam, focal, res, nearZ, nearFade, minVar, maxRad, cPx, conic, rPx, zV, op)) f |= 1;
+        if (op != 0.0 || rPx != 0.0) f |= 2;
+        vec3 pBack = ro - cam[2] * (0.2 + 2.0 * b.y);
+        if (splatProject2D(pBack, cov3D, ro, cam, focal, res, nearZ, nearFade, minVar, maxRad, cPx, conic, rPx, zV, op)) f |= 4;
+        // Valid point well in front of near plane must project finitely with clamped footprint.
+        vec3 pValid = vec3((b.z - 0.5) * 0.4, (b.w - 0.5) * 0.4, 0.5 - 1.2 * a.w);
+        bool ok = splatProject2D(pValid, cov3D, ro, cam, focal, res, nearZ, nearFade, minVar, maxRad, cPx, conic, rPx, zV, op);
+        if (!ok || zV <= nearZ || op <= 0.0 || op > 1.0) f |= 8;
+        if (rPx < 3.0 * sqrt(minVar) - 1e-4 || rPx > maxRad + 1e-3) f |= 16;
+        if (abs(splatEval2D(vec2(0.0), conic) - 1.0) > 1e-5 || splatEval2D(vec2(rPx + 1.0, 0.0), conic) != 0.0) f |= 32;
+        return f;""", {}),
 ]

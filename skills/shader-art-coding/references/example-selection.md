@@ -73,6 +73,7 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 | [comb-jelly](../templates/comb-jelly.glsl) | `waterField`, `combSurface` | Use mode 3 to track front rows, rear rows and thickness. Inspect the silhouette where the two interfaces approach one another. |
 | [morpho](../templates/morpho.glsl) | `wingOutline`, `wingColor` | Sweep the light at fixed framing and exposure. The scale return should vary while veins, pigment margin and wing outline remain registered. |
 | [lensed-disk](../templates/lensed-disk.glsl) | `diskTransfer`, `diskLight` | Use mode 3 to distinguish direct and higher-order disk images and the capture region. Check where the far side appears as the viewpoint changes. |
+| [seed-head-splats](../templates/seed-head-splats.glsl) | `splatProject2D`, `renderSplats`, `renderCurveReference` | Tilt end-on and cross the near plane while comparing mode 1 (2D ellipses), mode 4 (hit cost and near-plane fade), and mode 6 (split against supersampled curves). |
 
 ### Illumination
 
@@ -102,7 +103,7 @@ Read the [function index](library-index.md) for signatures. Use the groups below
 
 | Operation | Module sources | What to verify at the call site |
 |---|---|---|
-| Place or trace a feature | [common](../glsl/common.glsl), [camera](../glsl/camera.glsl), [intersect](../glsl/intersect.glsl), [raymarch](../glsl/raymarch.glsl) | Check world versus view space, whether ray direction has unit length, and whether returned distances use the same ray origin. Inspect hit depth or step count. |
+| Place or trace a feature | [common](../glsl/common.glsl), [camera](../glsl/camera.glsl), [splat](../glsl/splat.glsl), [intersect](../glsl/intersect.glsl), [raymarch](../glsl/raymarch.glsl) | Check world versus view space, whether ray direction has unit length, and whether returned distances use the same ray origin. Inspect hit depth or step count. |
 | Construct a silhouette | [sdf2d](../glsl/sdf2d.glsl), [sdf3d](../glsl/sdf3d.glsl), [domain](../glsl/domain.glsl), [operators](../glsl/operators.glsl) | Evaluate the primitive in local space. Check sign, bounds after deformation and neighboring copies. Inspect a slice through the join. |
 | Distribute and filter detail | [hash](../glsl/hash.glsl), [noise](../glsl/noise.glsl), [pattern](../glsl/pattern.glsl), [architecture](../glsl/architecture.glsl) | Choose stable IDs for variation. Set the frequency in the intended coordinate space and filter against the pixel footprint. Track one parcel or motif during a camera move. |
 | Transport light | [shading](../glsl/shading.glsl), [atmosphere](../glsl/atmosphere.glsl), [volume](../glsl/volume.glsl), [water](../glsl/water.glsl), [relativity](../glsl/relativity.glsl) | Follow the path that carries light to the camera. Check which functions expect a direction toward the light, a path length, an extinction coefficient or a dimensionless orbital radius. Isolate each contribution before grading. |

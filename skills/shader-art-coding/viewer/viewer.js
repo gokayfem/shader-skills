@@ -64,6 +64,7 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
+    'seed-head-splats':[['CAMERA_TILT','Camera tilt (end-on)',0,1.57,0.22,0.02],['CAMERA_DIST','Camera distance (near-plane)',0.05,3.40,2.55,0.05],['LIGHT_ANGLE','Light azimuth',0,6.28,0.72,0.05],['MIN_FOOTPRINT','Min footprint (px)',0.20,1.60,0.42,0.02],['EXPOSURE','Exposure',0.40,2.40,1.18,0.02]],
     'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
 };
 const diagnosticNames={
@@ -77,6 +78,7 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
+    'seed-head-splats':{1:'Projected 2D ellipses',2:'Tangents & seed normals',3:'Filament IDs',4:'Hit cost & near-plane fade',5:'Integrated alpha & silhouette',6:'Split: splats (L) vs supersampled curves (R)'},
     'reaction-diffusion':{3:'Concentrations U and V'}
 };
 let parameters={};
