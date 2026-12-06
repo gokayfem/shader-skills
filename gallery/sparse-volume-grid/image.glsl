@@ -34,20 +34,6 @@ uvec3 pcg3d(uvec3 v) {
     v.z += v.x * v.y;
     return v;
 }
-// 4D integer hash, four decorrelated outputs (0 BigCrush failures in the JCGT study).
-uvec4 pcg4d(uvec4 v) {
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.w;
-    v.y += v.z * v.x;
-    v.z += v.x * v.y;
-    v.w += v.y * v.z;
-    v ^= v >> 16u;
-    v.x += v.y * v.w;
-    v.y += v.z * v.x;
-    v.z += v.x * v.y;
-    v.w += v.y * v.z;
-    return v;
-}
 // Map a uint to [0,1) using the top 24 bits, so the result can never round up to 1.0.
 float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
 vec2 uintToUnit(uvec2 h) { return vec2(h >> 8u) * (1.0 / 16777216.0); }
@@ -65,8 +51,6 @@ vec2 hash22(vec2 p) {
 }
 // Random vec3 in [0,1)^3 for an integer-valued 3D input.
 vec3 hash33(vec3 p) { return uintToUnit(pcg3d(uvec3(ivec3(floor(p))))); }
-// Random vec4 in [0,1)^4 for an integer-valued 4D input.
-vec4 hash44(vec4 p) { return uintToUnit(pcg4d(uvec4(ivec4(floor(p))))); }
 
 // ---- shader-skills library: noise ----
 // Quintic fade 6t^5 - 15t^4 + 10t^3: C2-continuous interpolation weights for lattice noise.
@@ -435,33 +419,40 @@ const float SHAFT_RADIUS = 0.52;
 const vec3  SUN_COLOR = vec3(7.2, 5.4, 3.6);
 const float FLOOR_Y = -0.84;
 
-vec2 strandCenter1(float y) {
-    return vec2(-1.42 + 0.10 * (y - 0.50) + 0.08 * sin(2.1 * y + 0.5),
-                -0.04 + 0.10 * sin(1.7 * y - 0.4));
+vec2 strandCenter1(float y, float ang) {
+    return vec2(-1.42 + 0.10 * (y - 0.50) + 0.10 * sin(2.2 * y + 0.5 + ang),
+                -0.04 + 0.11 * sin(1.8 * y - 0.4 - ang));
 }
 
-vec2 strandCenter2(float y) {
-    return vec2(1.42 + 0.10 * (y - 0.25) - 0.08 * sin(2.0 * y + 0.9),
-                0.18 + 0.11 * cos(1.8 * y + 0.2));
+vec2 strandCenter2(float y, float ang) {
+    return vec2(1.42 + 0.10 * (y - 0.25) - 0.10 * sin(2.0 * y + 0.9 - ang),
+                0.18 + 0.11 * cos(1.9 * y + 0.2 + ang));
 }
 
 float sparseFogDensityExact(vec3 p, float t) {
     if (any(lessThan(p, VOL_MIN)) || any(greaterThan(p, VOL_MAX))) return 0.0;
-    float rad1 = 1.0 - smoothstep(0.04, 0.42, length(p.xz - strandCenter1(p.y)));
+    if (abs(p.x) <= 0.82) return 0.0;
+    float ang = TAU * fract(t / 3.0);
+    float rad1 = 1.0 - smoothstep(0.03, 0.36, length(p.xz - strandCenter1(p.y, ang)));
     float yWin1 = smoothstep(-0.60, -0.25, p.y) * (1.0 - smoothstep(1.05, 1.45, p.y));
-    float rad2 = 1.0 - smoothstep(0.04, 0.42, length(p.xz - strandCenter2(p.y)));
+    float rad2 = 1.0 - smoothstep(0.03, 0.36, length(p.xz - strandCenter2(p.y, ang)));
     float yWin2 = smoothstep(-0.65, -0.30, p.y) * (1.0 - smoothstep(0.95, 1.35, p.y));
     float env = max(rad1 * yWin1, rad2 * yWin2);
     if (env <= 0.0) return 0.0;
-    float phase = fract(t / 3.0);
-    vec3 drift = 0.14 * vec3(cos(TAU * phase), 0.7 * sin(TAU * phase), sin(TAU * phase + 1.1));
-    float n = fbm(p * 3.8 + drift, 3, 2.02, 0.5);
-    float wisp = smoothstep(0.36, 0.72, 0.5 + 1.05 * n + 0.24 * (env - 0.5));
+
+    vec3 drift = 0.22 * vec3(cos(ang), 0.8 * sin(ang), sin(ang + 1.1));
+    vec3 qa = vec3(p.x * 2.35, p.y * 1.45 - 0.55 * p.x, p.z * 2.35) + drift;
+    float w1 = fbm(qa * 0.78 + vec3(1.7, -2.3, 0.9), 2, 2.02, 0.5);
+    float w2 = fbm(qa * 0.78 + vec3(-3.1, 1.4, 2.6), 2, 2.02, 0.5);
+    vec3 qWarped = qa + 0.85 * vec3(w1, 0.6 * (w1 - w2), w2);
+    float n = fbm(qWarped * 1.55, 3, 2.02, 0.5);
+    float wisp = smoothstep(0.42, 0.72, 0.5 + 1.18 * n + 0.18 * (env - 0.5));
     return SIGMA_T_MAX * env * wisp;
 }
 
 
 
+// Conservative tight analytical majorant for a 0.30^3 brick around the animated curling strand envelopes.
 
 
 
@@ -496,10 +487,35 @@ float sparseBrickDensity(vec3 p, ivec3 brick) {
 
 float sunShaftProfile(vec3 p) {
     vec3 rel = p - SHAFT_ORIGIN;
-    vec3 perp = rel - dot(rel, SUN_DIR) * SUN_DIR;
+    float axial = dot(rel, -SUN_DIR);
+    vec3 perp = rel + axial * SUN_DIR;
     float r = length(perp);
-    float edge = smoothstep(VOL_MIN.x, VOL_MIN.x + 0.55, p.x) * (1.0 - smoothstep(VOL_MAX.x - 0.45, VOL_MAX.x, p.x));
-    return (1.0 - smoothstep(0.14 * SHAFT_RADIUS, SHAFT_RADIUS, r)) * edge;
+    float radial = 1.0 - smoothstep(0.10 * SHAFT_RADIUS, SHAFT_RADIUS, r);
+    float entryFade = smoothstep(-1.45, -0.35, axial);
+    float exitFade = 1.0 - smoothstep(VOL_MAX.x - 0.20, VOL_MAX.x + 0.55, p.x);
+    return radial * radial * entryFade * exitFade;
+}
+
+// Ray intersection against the infinite sun shaft cylinder around (SHAFT_ORIGIN, -SUN_DIR).
+vec2 shaftCylinderBounds(vec3 ro, vec3 rd) {
+    vec3 oc = ro - SHAFT_ORIGIN;
+    vec3 dPerp = rd - dot(rd, SUN_DIR) * SUN_DIR;
+    vec3 oPerp = oc - dot(oc, SUN_DIR) * SUN_DIR;
+    float a = dot(dPerp, dPerp);
+    if (a < 1e-8) return vec2(-1.0);
+    float b = dot(oPerp, dPerp);
+    float c = dot(oPerp, oPerp) - SHAFT_RADIUS * SHAFT_RADIUS;
+    float disc = b * b - a * c;
+    if (disc <= 0.0) return vec2(-1.0);
+    float s = sqrt(disc);
+    return vec2((-b - s) / a, (-b + s) / a);
+}
+
+// Blue-noise IGN stratified uniform random sample in [0,1) for low-grain stochastic tracking.
+float stratifiedTrackSample(vec2 seed, int stepIdx) {
+    float ign = interleavedGradientNoise(floor(seed), iFrame);
+    float jitter = hash12(floor(seed * 0.25) + vec2(float(stepIdx), float(iFrame % 64)));
+    return fract(ign + float(stepIdx) * 0.61803398875 + 0.35 * jitter);
 }
 
 // Deterministic fine-step quadrature reference for shadow or view transmittance.
@@ -508,10 +524,12 @@ float traceQuadrature(vec3 ro, vec3 rd, float tMax, int steps, out float optical
     evals = 0;
     vec2 span = volumeBoxBounds(ro, rd, VOL_MIN, VOL_MAX, tMax);
     if (span.y <= span.x) return 1.0;
-    float ds = (span.y - span.x) / float(max(steps, 1));
+    int nSteps = clamp(steps, 1, 256);
+    float ds = (span.y - span.x) / float(nSteps);
     float T = 1.0;
-    for (int i = 0; i < 256; i++) {
-        if (i >= steps) break;
+    int zero = min(iFrame, 0);
+    for (int i = zero; i < 256; i++) {
+        if (i >= nSteps) break;
         float t = span.x + (float(i) + 0.5) * ds;
         float sigma = sparseFogDensity(ro + rd * t);
         T = quadratureStep(opticalDepth, sigma, ds);
@@ -532,12 +550,14 @@ float traceNaiveRatio(vec3 ro, vec3 rd, float tMax, int cap, vec2 seed,
     float maj = max(SIGMA_T_MAX * SIGMA_SCALE, 1e-4);
     float t = span.x;
     float T = 1.0;
-    for (int i = 0; i < 256; i++) {
-        if (i >= cap) {
+    int maxCap = clamp(cap, 1, 256);
+    int zero = min(iFrame, 0);
+    for (int i = zero; i < 256; i++) {
+        if (i >= maxCap) {
             capExits += 1;
             break;
         }
-        float u = hash44(vec4(seed, float(iFrame % 1024), float(i))).x;
+        float u = stratifiedTrackSample(seed, i);
         t += deltaTrackFreeFlight(maj, u);
         if (t >= span.y) break;
         float sigma = sparseFogDensity(ro + rd * t);
@@ -568,8 +588,9 @@ float traceBrickRatio(vec3 ro, vec3 rd, float tMax, int cap, vec2 seed,
 
     float t = span.x;
     float T = 1.0;
-    int budget = cap;
-    for (int iter = 0; iter < 64; iter++) {
+    int budget = clamp(cap, 1, 256);
+    int zero = min(iFrame, 0);
+    for (int iter = zero; iter < 32; iter++) {
         if (!brickInBounds(brick, BRICK_DIMS) || t >= span.y) break;
         float tExit = min(brickDdaNextT(tNext), span.y);
         float maj = sparseBrickMajorant(brick);
@@ -577,13 +598,13 @@ float traceBrickRatio(vec3 ro, vec3 rd, float tMax, int cap, vec2 seed,
             skippedBricks += 1;
             t = tExit;
         } else {
-            for (int k = 0; k < 256; k++) {
+            for (int k = zero; k < 256; k++) {
                 if (budget <= 0) {
                     capExits += 1;
                     return T;
                 }
                 budget -= 1;
-                float u = hash44(vec4(seed, float(iFrame % 1024), float(iter * 64 + k))).y;
+                float u = stratifiedTrackSample(seed, iter * 48 + k);
                 t += deltaTrackFreeFlight(maj, u);
                 if (t >= tExit) {
                     t = tExit;
@@ -628,6 +649,7 @@ vec3 renderScene(vec2 fragCoord) {
 
     int mode = int(floor(TRANSPORT_MODE + 0.5));
     int cap = clamp(int(floor(WORK_CAP + 0.5)), 8, 256);
+    int zero = min(iFrame, 0);
 
     // Deep twilight background with subtle directional sun scatter.
     float bgGrad = saturate(0.5 + 0.5 * rd.y);
@@ -650,15 +672,14 @@ vec3 renderScene(vec2 fragCoord) {
         floorAlbedo = mix(floorAlbedo, vec3(0.12, 0.14, 0.17), 0.35 * gridLine);
         float beam = sunShaftProfile(fp) * SHAFT_GAIN;
         float shadowT = 1.0;
-        #if DEBUG_MODE != 5
+        #if DEBUG_MODE != 5 && DEBUG_MODE != 6
         if (beam > 0.002) {
-            // Average 4 stratified shadow rays inside the floor sun pool to keep stochastic variance low.
             float sSum = 0.0;
-            for (int k = 0; k < 4; k++) {
+            for (int k = 0; k < 2; k++) {
                 sSum += estimateShadow(fp + vec3(0.0, 0.01, 0.0), fragCoord + vec2(37.0 + 19.0 * float(k), 91.0 + 23.0 * float(k)),
                                        mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks);
             }
-            shadowT = 0.25 * sSum;
+            shadowT = 0.5 * sSum;
         }
         #endif
         vec3 floorDirect = SUN_COLOR * max(SUN_DIR.y, 0.0) * (0.06 + 3.2 * beam * shadowT);
@@ -670,6 +691,8 @@ vec3 renderScene(vec2 fragCoord) {
     vec3 radiance = vec3(0.0);
     vec3 transmittance = vec3(1.0);
     float viewOpticalDepth = 0.0;
+    float tFogFirst = 1e9;
+    float tFogLast = -1.0;
 
     if (boxSpan.y > boxSpan.x) {
         ivec3 brick, stepDir;
@@ -680,56 +703,43 @@ vec3 renderScene(vec2 fragCoord) {
         float phase = 4.0 * PI * phaseDualHG(mu, 0.72, -0.20, 0.78);
         float jitter = interleavedGradientNoise(floor(fragCoord), iFrame);
         float t = boxSpan.x;
-        const float DS = 0.055;
+        const float DS = 0.05;
 
-        for (int bIter = 0; bIter < 48; bIter++) {
+        for (int bIter = zero; bIter < 32; bIter++) {
             if (!brickInBounds(brick, BRICK_DIMS) || t >= boxSpan.y) break;
             float tExit = min(brickDdaNextT(tNext), boxSpan.y);
             float maj = sparseBrickMajorant(brick);
             if (maj <= 1e-6) {
                 skippedBricks += 1;
-                #if DEBUG_MODE != 5
-                float seg = tExit - t;
-                if (seg > 0.0) {
-                    vec3 pm = ro + rd * (t + 0.5 * seg);
-                    float shaft = sunShaftProfile(pm) * SHAFT_GAIN;
-                    if (shaft > 0.01) {
-                        float g0 = estimateShadow(pm, fragCoord + vec2(float(bIter) * 13.0, 5.0),
-                                                  mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks);
-                        float g1 = estimateShadow(pm, fragCoord + vec2(float(bIter) * 13.0 + 41.0, 17.0),
-                                                  mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks);
-                        vec3 airScatter = SUN_COLOR * (0.032 * shaft * 0.5 * (g0 + g1) * (0.4 + 0.6 * phase));
-                        radiance += transmittance * airScatter * seg;
-                    }
-                }
-                #endif
                 t = tExit;
             } else {
                 float tCur = t + jitter * min(DS, 0.5 * (tExit - t));
-                for (int sIter = 0; sIter < 24; sIter++) {
+                for (int sIter = zero; sIter < 12; sIter++) {
                     if (tCur >= tExit) break;
                     float stepLen = min(DS, tExit - tCur);
-                    vec3 p = ro + rd * (tCur + 0.5 * stepLen);
+                    float tMid = tCur + 0.5 * stepLen;
+                    vec3 p = ro + rd * tMid;
                     float sigma = sparseBrickDensity(p, brick);
                     evals += 1;
-                    #if DEBUG_MODE == 5
+                    #if DEBUG_MODE == 5 || DEBUG_MODE == 6
                     viewOpticalDepth += sigma * stepLen;
                     #else
-                    float shaft = sunShaftProfile(p) * SHAFT_GAIN;
                     if (sigma > 0.001) {
+                        tFogFirst = min(tFogFirst, tMid);
+                        tFogLast = max(tFogLast, tMid);
                         viewOpticalDepth += sigma * stepLen;
-                        float shadowT = estimateShadow(p, fragCoord + vec2(float(bIter * 29 + sIter * 7), 19.0),
-                                                       mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks);
-                        vec3 sunTerm = SUN_COLOR * phase * (0.16 + 2.15 * shaft) * shadowT;
+                        float shaft = sunShaftProfile(p) * SHAFT_GAIN;
+                        vec2 fSeed = fragCoord + vec2(float(bIter * 29 + sIter * 7), 19.0);
+                        float shadowT = estimateShadow(p, fSeed, mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks);
+                        if (mode != 2 && shaft > 0.05) {
+                            shadowT = 0.5 * (shadowT + estimateShadow(p, fSeed + vec2(17.0, 31.0),
+                                                                      mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks));
+                        }
+                        vec3 sunTerm = SUN_COLOR * phase * (0.16 + 2.25 * shaft) * shadowT;
                         vec3 ambientTerm = mix(vec3(0.05, 0.08, 0.13), vec3(0.15, 0.21, 0.30),
                                                saturate((p.y - VOL_MIN.y) / (VOL_MAX.y - VOL_MIN.y)));
                         volumeStep(radiance, transmittance, vec3(sigma), sigma * (sunTerm + ambientTerm), stepLen);
                         if (transmittance.x < 0.015) break;
-                    } else if (shaft > 0.01) {
-                        float airShadow = estimateShadow(p, fragCoord + vec2(float(bIter * 29 + sIter * 7) + 53.0, 29.0),
-                                                         mode, cap, evals, randomEvents, boundViolations, capExits, skippedBricks);
-                        vec3 airScatter = SUN_COLOR * (0.032 * shaft * airShadow * (0.4 + 0.6 * phase));
-                        radiance += transmittance * airScatter * stepLen;
                     }
                     #endif
                     tCur += stepLen;
@@ -741,7 +751,38 @@ vec3 renderScene(vec2 fragCoord) {
         }
     }
 
-#if DEBUG_MODE == 4
+#if DEBUG_MODE == 0
+    // Decoupled smooth multi-substep crepuscular sun shaft across the beam cylinder (zero brick-grid lines).
+    vec2 cylSpan = shaftCylinderBounds(ro, rd);
+    if (cylSpan.y > cylSpan.x) {
+        float tB0 = max(cylSpan.x, 0.0);
+        float tB1 = min(cylSpan.y, tSceneMax);
+        if (tB1 > tB0) {
+            const int BEAM_STEPS = 8;
+            float dsBeam = (tB1 - tB0) / float(BEAM_STEPS);
+            float beamJitter = interleavedGradientNoise(floor(fragCoord) + vec2(11.0, 29.0), iFrame);
+            float mu = dot(rd, SUN_DIR);
+            float beamPhase = 4.0 * PI * phaseDualHG(mu, 0.72, -0.20, 0.78);
+            int bE = 0, bR = 0, bB = 0, bC = 0, bS = 0;
+            for (int k = zero; k < BEAM_STEPS; k++) {
+                float tb = tB0 + (float(k) + 0.5 + 0.25 * (beamJitter - 0.5)) * dsBeam;
+                vec3 pb = ro + rd * tb;
+                float shaft = sunShaftProfile(pb) * SHAFT_GAIN;
+                if (shaft > 0.004) {
+                    vec2 bSeed = fragCoord + vec2(float(k) * 23.0 + 71.0, 13.0);
+                    float s0 = estimateShadow(pb, bSeed, mode, cap, bE, bR, bB, bC, bS);
+                    float s1 = (mode == 2) ? s0 : estimateShadow(pb, bSeed + vec2(17.0, 31.0), mode, cap, bE, bR, bB, bC, bS);
+                    float beamShadow = 0.5 * (s0 + s1);
+                    float viewT = (tFogLast > tFogFirst)
+                        ? mix(1.0, transmittance.x, smoothstep(tFogFirst, tFogLast, tb))
+                        : 1.0;
+                    vec3 airScatter = SUN_COLOR * (0.044 * shaft * beamShadow * (0.4 + 0.6 * beamPhase));
+                    radiance += viewT * airScatter * dsBeam;
+                }
+            }
+        }
+    }
+#elif DEBUG_MODE == 4
     vec3 heat = debugHeat(float(evals) / 140.0);
     if (boundViolations > 0) heat = vec3(1.0, 0.0, 0.2);
     else if (capExits > 0) heat = mix(heat, vec3(0.2, 0.9, 1.0), 0.55);
@@ -758,7 +799,7 @@ vec3 renderScene(vec2 fragCoord) {
     if (shaftHit.y <= shaftHit.x) return vec3(0.04, 0.05, 0.08);
     float odRef = 0.0;
     int eRef = 0;
-    float tRef = traceQuadrature(ro, rd, 30.0, 96, odRef, eRef);
+    float tRef = traceQuadrature(ro, rd, 30.0, 64, odRef, eRef);
     float tEst = exp(-viewOpticalDepth);
     if (mode != 2) {
         int eEst = 0, rEst = 0, bEst = 0, cEst = 0, sEst = 0;

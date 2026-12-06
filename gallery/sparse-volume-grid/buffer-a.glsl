@@ -157,26 +157,32 @@ const vec3  VOL_MIN = vec3(-2.4, -0.8, -1.2);
 const vec3  VOL_MAX = vec3(2.4, 1.6, 1.2);
 const ivec3 BRICK_DIMS = ivec3(16, 8, 8);
 const float SIGMA_T_MAX = 6.5;
-vec2 strandCenter1(float y) {
-    return vec2(-1.42 + 0.10 * (y - 0.50) + 0.08 * sin(2.1 * y + 0.5),
-                -0.04 + 0.10 * sin(1.7 * y - 0.4));
+vec2 strandCenter1(float y, float ang) {
+    return vec2(-1.42 + 0.10 * (y - 0.50) + 0.10 * sin(2.2 * y + 0.5 + ang),
+                -0.04 + 0.11 * sin(1.8 * y - 0.4 - ang));
 }
-vec2 strandCenter2(float y) {
-    return vec2(1.42 + 0.10 * (y - 0.25) - 0.08 * sin(2.0 * y + 0.9),
-                0.18 + 0.11 * cos(1.8 * y + 0.2));
+vec2 strandCenter2(float y, float ang) {
+    return vec2(1.42 + 0.10 * (y - 0.25) - 0.10 * sin(2.0 * y + 0.9 - ang),
+                0.18 + 0.11 * cos(1.9 * y + 0.2 + ang));
 }
 float sparseFogDensityExact(vec3 p, float t) {
     if (any(lessThan(p, VOL_MIN)) || any(greaterThan(p, VOL_MAX))) return 0.0;
-    float rad1 = 1.0 - smoothstep(0.04, 0.42, length(p.xz - strandCenter1(p.y)));
+    if (abs(p.x) <= 0.82) return 0.0;
+    float ang = TAU * fract(t / 3.0);
+    float rad1 = 1.0 - smoothstep(0.03, 0.36, length(p.xz - strandCenter1(p.y, ang)));
     float yWin1 = smoothstep(-0.60, -0.25, p.y) * (1.0 - smoothstep(1.05, 1.45, p.y));
-    float rad2 = 1.0 - smoothstep(0.04, 0.42, length(p.xz - strandCenter2(p.y)));
+    float rad2 = 1.0 - smoothstep(0.03, 0.36, length(p.xz - strandCenter2(p.y, ang)));
     float yWin2 = smoothstep(-0.65, -0.30, p.y) * (1.0 - smoothstep(0.95, 1.35, p.y));
     float env = max(rad1 * yWin1, rad2 * yWin2);
     if (env <= 0.0) return 0.0;
-    float phase = fract(t / 3.0);
-    vec3 drift = 0.14 * vec3(cos(TAU * phase), 0.7 * sin(TAU * phase), sin(TAU * phase + 1.1));
-    float n = fbm(p * 3.8 + drift, 3, 2.02, 0.5);
-    float wisp = smoothstep(0.36, 0.72, 0.5 + 1.05 * n + 0.24 * (env - 0.5));
+
+    vec3 drift = 0.22 * vec3(cos(ang), 0.8 * sin(ang), sin(ang + 1.1));
+    vec3 qa = vec3(p.x * 2.35, p.y * 1.45 - 0.55 * p.x, p.z * 2.35) + drift;
+    float w1 = fbm(qa * 0.78 + vec3(1.7, -2.3, 0.9), 2, 2.02, 0.5);
+    float w2 = fbm(qa * 0.78 + vec3(-3.1, 1.4, 2.6), 2, 2.02, 0.5);
+    vec3 qWarped = qa + 0.85 * vec3(w1, 0.6 * (w1 - w2), w2);
+    float n = fbm(qWarped * 1.55, 3, 2.02, 0.5);
+    float wisp = smoothstep(0.42, 0.72, 0.5 + 1.18 * n + 0.18 * (env - 0.5));
     return SIGMA_T_MAX * env * wisp;
 }
 // Shared grid layout for the 64x32x32 discretized sparse-volume scene (65x33x33 sample lattice + 16x8x8 brick majorants).

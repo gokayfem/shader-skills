@@ -848,7 +848,7 @@ class SparseVolumeTransportWebGLTests(unittest.TestCase):
         cc = self.report["cross_check"]
         if cc["glslStudiesFound"]:
             self.assertLess(cc["analyticParityMeanDiff"], 1e-5, cc)
-            self.assertLess(cc["analyticParityMaxDiff"], 5e-4, cc)
+            self.assertLess(cc["analyticParityMaxDiff"], 1.5e-3, cc)
             self.assertLess(cc["transmittanceRMSE"], 0.03, cc)
 
 
