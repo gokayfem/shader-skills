@@ -17,10 +17,50 @@ float bilerpChannel(sampler2D tex, vec2 coord, int ch, ivec2 size) {
     return mix(a, b, f.y);
 }
 
+float cubicVelChannel(sampler2D tex, vec2 coord, int ch, ivec2 size) {
+    vec2 c = clamp(coord, vec2(0.0), vec2(size - 1));
+    ivec2 i0 = ivec2(floor(c));
+    vec2 f = c - vec2(i0);
+    vec2 f2 = f * f, f3 = f2 * f;
+    float wx[4], wy[4];
+    wx[0] = -0.5 * f.x + f2.x - 0.5 * f3.x;
+    wx[1] = 1.0 - 2.5 * f2.x + 1.5 * f3.x;
+    wx[2] = 0.5 * f.x + 2.0 * f2.x - 1.5 * f3.x;
+    wx[3] = -0.5 * f2.x + 0.5 * f3.x;
+    wy[0] = -0.5 * f.y + f2.y - 0.5 * f3.y;
+    wy[1] = 1.0 - 2.5 * f2.y + 1.5 * f3.y;
+    wy[2] = 0.5 * f.y + 2.0 * f2.y - 1.5 * f3.y;
+    wy[3] = -0.5 * f2.y + 0.5 * f3.y;
+    float acc = 0.0, minV = 1e9, maxV = -1e9;
+    for (int dy = -1; dy <= 2; dy++) {
+        int py = clamp(i0.y + dy, 0, size.y - 1);
+        float row = 0.0;
+        for (int dx = -1; dx <= 2; dx++) {
+            int px = clamp(i0.x + dx, 0, size.x - 1);
+            vec4 texv = texelFetch(tex, ivec2(px, py), 0);
+            float s = ch == 0 ? texv.r : texv.g;
+            row += wx[dx + 1] * s;
+            if ((dx == 0 || dx == 1) && (dy == 0 || dy == 1)) {
+                minV = min(minV, s);
+                maxV = max(maxV, s);
+            }
+        }
+        acc += wy[dy + 1] * row;
+    }
+    return clamp(acc, minV, maxV);
+}
+
 vec2 sampleMAC(sampler2D tex, vec2 uv, ivec2 size) {
     vec2 n = vec2(size);
     float u = bilerpChannel(tex, uv * n - vec2(0.0, 0.5), 0, size);
     float v = bilerpChannel(tex, uv * n - vec2(0.5, 0.0), 1, size);
+    return vec2(u, v);
+}
+
+vec2 sampleMACCubic(sampler2D tex, vec2 uv, ivec2 size) {
+    vec2 n = vec2(size);
+    float u = cubicVelChannel(tex, uv * n - vec2(0.0, 0.5), 0, size);
+    float v = cubicVelChannel(tex, uv * n - vec2(0.5, 0.0), 1, size);
     return vec2(u, v);
 }
 
@@ -66,7 +106,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         vec2 v0 = sampleMAC(iChannel0, posU, size);
         vec2 vMid = sampleMAC(iChannel0, posU - 0.5 * SOLVER_DT * v0, size);
         vec2 src = posU - SOLVER_DT * vMid;
-        uNew = sampleMAC(iChannel0, src, size).x;
+        uNew = sampleMACCubic(iChannel0, src, size).x;
     }
 
     bool vOutlet = (mC > 1.5 && mB > 0.5 && mB < 1.5);
@@ -79,11 +119,23 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         vec2 v0 = sampleMAC(iChannel0, posV, size);
         vec2 vMid = sampleMAC(iChannel0, posV - 0.5 * SOLVER_DT * v0, size);
         vec2 src = posV - SOLVER_DT * vMid;
-        vNew = sampleMAC(iChannel0, src, size).y;
+        vNew = sampleMACCubic(iChannel0, src, size).y;
+        if (ij.x <= 2) {
+            float s = (uvToDuct(posV).y + 0.55) / DUCT_HALF_WIDTH;
+            vNew += 0.05 * (INLET_SPEED / DUCT_DOMAIN_SIZE) * sin(7.5 * iTime) * max(0.0, 1.0 - s * s);
+        }
     }
 
-    // Mild vorticity confinement inside interior fluid cells to keep wake eddies crisp.
-    if (uInterior && ij.x > 2 && ij.x < size.x - 2 && ij.y > 2 && ij.y < size.y - 2) {
+    // Vorticity confinement inside interior fluid cells (>=3 cells from solid walls) to keep boundary layers clean.
+    bool vcSafe = ij.x > 3 && ij.x < size.x - 3 && ij.y > 3 && ij.y < size.y - 3;
+    if (vcSafe) {
+        float mR = texelFetch(iChannel2, ij + ivec2(2, 0), 0).a;
+        float mL2 = texelFetch(iChannel2, ij - ivec2(2, 0), 0).a;
+        float mT = texelFetch(iChannel2, ij + ivec2(0, 2), 0).a;
+        float mB2 = texelFetch(iChannel2, ij - ivec2(0, 2), 0).a;
+        vcSafe = (mR > 0.5 && mR < 1.5 && mL2 > 0.5 && mL2 < 1.5 && mT > 0.5 && mT < 1.5 && mB2 > 0.5 && mB2 < 1.5);
+    }
+    if (uInterior && vcSafe) {
         float wC = cellCurl(iChannel0, ij, size, n.x);
         float wL = abs(cellCurl(iChannel0, ij - ivec2(1, 0), size, n.x));
         float wR = abs(cellCurl(iChannel0, ij + ivec2(1, 0), size, n.x));
@@ -93,11 +145,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         float gl = length(grad);
         if (gl > 1e-4) {
             vec2 eta = grad / gl;
-            float eps = 0.14 / n.x;
+            float eps = 0.36 / n.x;
             uNew += SOLVER_DT * eps * (eta.y * wC);
         }
     }
-    if (vInterior && ij.x > 2 && ij.x < size.x - 2 && ij.y > 2 && ij.y < size.y - 2) {
+    if (vInterior && vcSafe) {
         float wC = cellCurl(iChannel0, ij, size, n.x);
         float wL = abs(cellCurl(iChannel0, ij - ivec2(1, 0), size, n.x));
         float wR = abs(cellCurl(iChannel0, ij + ivec2(1, 0), size, n.x));
@@ -107,7 +159,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         float gl = length(grad);
         if (gl > 1e-4) {
             vec2 eta = grad / gl;
-            float eps = 0.14 / n.x;
+            float eps = 0.36 / n.x;
             vNew += SOLVER_DT * eps * (-eta.x * wC);
         }
     }

@@ -64,7 +64,7 @@ float ductInletVelocity(vec2 uv, float time) {
     vec2 p = uvToDuct(uv);
     float s = (p.y + 0.55) / DUCT_HALF_WIDTH;
     float prof = max(0.0, 1.0 - s * s * s * s);
-    float pulse = 1.0 + 0.07 * sin(4.2 * time + 2.8 * s);
+    float pulse = 1.0 + 0.12 * sin(5.4 * time + 3.4 * s);
     return (INLET_SPEED / DUCT_DOMAIN_SIZE) * prof * pulse;
 }
 

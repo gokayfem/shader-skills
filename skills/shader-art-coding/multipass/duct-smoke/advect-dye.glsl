@@ -84,7 +84,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (iFrame == 0) {
         // Seed an initial smoke core in the inlet leg so frame 1 is immediately readable.
         float s = (p.y + 0.55) / DUCT_HALF_WIDTH;
-        float prof = max(0.0, 1.0 - s * s * s * s);
+        float prof = 1.0 - smoothstep(0.76, 0.96, abs(s));
         float puff = (1.0 - smoothstep(-0.83, -0.45, p.x)) * prof;
         fragColor = vec4(puff, puff, 0.0, 1.0);
         return;
@@ -97,17 +97,17 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 dye = vec2(0.0);
     if (src.x < 0.0 && abs(p.y + 0.55) < DUCT_HALF_WIDTH) {
         float s = (p.y + 0.55) / DUCT_HALF_WIDTH;
-        float core = max(0.0, 1.0 - s * s * s * s);
-        float ribbon = 0.82 + 0.18 * cos(5.2 * iTime + 7.0 * s);
-        dye = vec2(core * ribbon, core * (0.5 + 0.5 * sin(3.4 * s + 3.8 * iTime)));
+        float core = 1.0 - smoothstep(0.76, 0.96, abs(s));
+        float ribbon = 0.68 + 0.32 * cos(6.2 * iTime + 8.5 * s);
+        dye = vec2(core * ribbon, core * (0.5 + 0.5 * sin(4.0 * s + 4.4 * iTime)));
     } else if (cellType < 1.5) {
         dye = sampleDyeBicubicClamped(iChannel0, src, size);
         if (p.x < -0.78) {
             float s = (p.y + 0.55) / DUCT_HALF_WIDTH;
-            float jet = (1.0 - smoothstep(-0.85, -0.78, p.x)) * max(0.0, 1.0 - s * s * s * s);
-            float ribbon = 0.82 + 0.18 * cos(5.2 * iTime + 7.0 * s);
+            float jet = (1.0 - smoothstep(-0.85, -0.78, p.x)) * (1.0 - smoothstep(0.76, 0.96, abs(s)));
+            float ribbon = 0.68 + 0.32 * cos(6.2 * iTime + 8.5 * s);
             dye.r = max(dye.r, jet * ribbon);
-            dye.g = max(dye.g, jet * (0.5 + 0.5 * sin(3.4 * s + 3.8 * iTime)));
+            dye.g = max(dye.g, jet * (0.5 + 0.5 * sin(4.0 * s + 4.4 * iTime)));
         }
     }
 

@@ -12,6 +12,11 @@
 const float PI  = 3.14159265358979;
 
 // ---- shader-skills library: hash ----
+uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
 uvec3 pcg3d(uvec3 v) {
     v = v * 1664525u + 1013904223u;
     v.x += v.y * v.z;
@@ -27,12 +32,44 @@ float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
 vec2 uintToUnit(uvec2 h) { return vec2(h >> 8u) * (1.0 / 16777216.0); }
 vec3 uintToUnit(uvec3 h) { return vec3(h >> 8u) * (1.0 / 16777216.0); }
 vec4 uintToUnit(uvec4 h) { return vec4(h >> 8u) * (1.0 / 16777216.0); }
+float hash12(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)));
+    return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
+}
+float hash13(vec3 p) {
+    uvec3 q = uvec3(ivec3(floor(p)));
+    return uintToUnit(pcgHash(q.x + pcgHash(q.y + pcgHash(q.z))));
+}
 vec2 hash22(vec2 p) {
     ivec2 q = ivec2(floor(p));
     return uintToUnit(pcg3d(uvec3(q.x, q.y, 0x2545u))).xy;
 }
 
 // ---- shader-skills library: noise ----
+vec2 quinticFade(vec2 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+vec3 quinticFade(vec3 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
+vec2 quinticFadeDeriv(vec2 f) { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+vec3 quinticFadeDeriv(vec3 f) { return 30.0 * f * f * (f * (f - 2.0) + 1.0); }
+vec3 valueNoiseD(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = quinticFade(f), du = quinticFadeDeriv(f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+    float k1 = b - a, k2 = c - a, k3 = a - b - c + d;
+    return vec3(a + k1 * u.x + k2 * u.y + k3 * u.x * u.y,
+                du * vec2(k1 + k3 * u.y, k2 + k3 * u.x));
+}
+float valueNoise(vec2 p) { return valueNoiseD(p).x; }
+float valueNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = quinticFade(f);
+    return mix(mix(mix(hash13(i + vec3(0, 0, 0)), hash13(i + vec3(1, 0, 0)), u.x),
+                   mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), u.x), u.y),
+               mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), u.x),
+                   mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), u.x), u.y), u.z);
+}
 float interleavedGradientNoise(vec2 pixel) {
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
@@ -109,6 +146,12 @@ vec3 specularGGX(vec3 n, vec3 v, vec3 l, float roughness, vec3 f0) {
     float alpha = max(roughness, 0.045);
     alpha *= alpha;
     return PI * distributionGGX(NoH, alpha) * visibilitySmithGGX(NoV, NoL, alpha) * fresnelSchlick(VoH, f0) * NoL;
+}
+vec3 envBRDFApprox(vec3 f0, float NoV, float roughness) {
+    vec4 r = roughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float a = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
+    return f0 * ab.x + ab.y;
 }
 
 // ---- shader-skills library: color ----
@@ -205,7 +248,7 @@ float ductInletVelocity(vec2 uv, float time) {
     vec2 p = uvToDuct(uv);
     float s = (p.y + 0.55) / DUCT_HALF_WIDTH;
     float prof = max(0.0, 1.0 - s * s * s * s);
-    float pulse = 1.0 + 0.07 * sin(4.2 * time + 2.8 * s);
+    float pulse = 1.0 + 0.12 * sin(5.4 * time + 3.4 * s);
     return (INLET_SPEED / DUCT_DOMAIN_SIZE) * prof * pulse;
 }
 
@@ -222,23 +265,39 @@ float ductInletVelocity(vec2 uv, float time) {
 
 const float CAM_ANGLE = 0.46;
 const float CAM_PITCH = 0.36;
+const float CAM_ZOOM = 1.0;
 const float LIGHT_ANGLE = 2.35;
 const float LIGHT_ELEV = 0.78;
 const float SOLVER_MODE = 1.0;
 const float GRID_SIZE = 128.0;
 
+// Fluid-masked bilinear interpolation: never bleeds solid wall/baffle texels into fluid.
 vec3 sampleDyeSmooth(vec2 uv) {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
-    vec2 res = vec2(textureSize(iChannel0, 0));
+    ivec2 sz = textureSize(iChannel0, 0);
+    vec2 res = vec2(sz);
     vec2 c = clamp(uv * res - 0.5, vec2(0.0), res - 1.0);
     ivec2 i0 = ivec2(floor(c));
-    ivec2 i1 = min(i0 + 1, ivec2(res) - 1);
+    ivec2 i1 = min(i0 + 1, sz - 1);
     vec2 f = c - vec2(i0);
-    vec3 d00 = texelFetch(iChannel0, i0, 0).rgb;
-    vec3 d10 = texelFetch(iChannel0, ivec2(i1.x, i0.y), 0).rgb;
-    vec3 d01 = texelFetch(iChannel0, ivec2(i0.x, i1.y), 0).rgb;
-    vec3 d11 = texelFetch(iChannel0, i1, 0).rgb;
-    return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+
+    ivec2 p00 = i0;
+    ivec2 p10 = ivec2(i1.x, i0.y);
+    ivec2 p01 = ivec2(i0.x, i1.y);
+    ivec2 p11 = i1;
+
+    float w00 = (1.0 - f.x) * (1.0 - f.y) * step(0.5, texelFetch(iChannel3, p00, 0).a);
+    float w10 = f.x * (1.0 - f.y) * step(0.5, texelFetch(iChannel3, p10, 0).a);
+    float w01 = (1.0 - f.x) * f.y * step(0.5, texelFetch(iChannel3, p01, 0).a);
+    float w11 = f.x * f.y * step(0.5, texelFetch(iChannel3, p11, 0).a);
+    float wSum = w00 + w10 + w01 + w11;
+    if (wSum < 1e-5) return vec3(0.0);
+
+    vec3 acc = w00 * texelFetch(iChannel0, p00, 0).rgb
+             + w10 * texelFetch(iChannel0, p10, 0).rgb
+             + w01 * texelFetch(iChannel0, p01, 0).rgb
+             + w11 * texelFetch(iChannel0, p11, 0).rgb;
+    return acc / wSum;
 }
 
 vec2 sampleVelCenter(vec2 uv) {
@@ -319,16 +378,14 @@ float ductStand3D(vec3 p) {
     return min(footIn, footBend);
 }
 
-// Returns vec2(dist, matId): 1 = baffle, 2 = metal flange, 3 = status jewel, 4 = matte charcoal stand
+// Returns vec2(dist, matId): 1 = baffle, 2 = metal flange, 4 = matte charcoal stand
 vec2 mapOpaque(vec3 p) {
     float db = ductBaffle3D(p);
     float df = ductFlange3D(p);
     float ds = ductStand3D(p);
-    float dj = length(p - vec3(-0.81, -0.55, 0.382)) - 0.018;
     vec2 res = vec2(db, 1.0);
     if (df < res.x) res = vec2(df, 2.0);
     if (ds < res.x) res = vec2(ds, 4.0);
-    if (dj < res.x) res = vec2(dj, 3.0);
     return res;
 }
 
@@ -368,25 +425,27 @@ vec3 studioEnv(vec3 rd, vec3 lightDir) {
 
 float smokeDensity3D(vec3 p) {
     if (abs(p.z) > DUCT_HALF_DEPTH) return 0.0;
-    if (ductFluidSDF(p.xy) > 0.0) return 0.0;
+    float sdf = ductFluidSDF(p.xy);
+    if (sdf >= 0.0) return 0.0;
+    float wallClear = 1.0 - smoothstep(-0.036, 0.0, sdf);
     vec2 uv = ductToUv(p.xy);
     vec3 dye = sampleDyeSmooth(uv);
     float rho = max(dye.r, 0.0);
     if (rho < 0.002) return 0.0;
     float zNorm = abs(p.z) / DUCT_HALF_DEPTH;
-    float zProf = 1.0 - smoothstep(0.58, 1.0, zNorm);
-    float gridAmp = 0.20 + 0.04 * clamp((GRID_SIZE - 128.0) / 128.0, 0.0, 1.0);
+    float zProf = 1.0 - smoothstep(0.54, 1.0, zNorm);
+    float gridAmp = 0.22 + 0.04 * clamp((GRID_SIZE - 128.0) / 128.0, 0.0, 1.0);
     float billow = (1.0 - gridAmp) + gridAmp * sin(11.0 * p.z + 4.5 * dye.g + 0.32 * dye.b);
-    return rho * zProf * billow * 7.2;
+    return rho * wallClear * zProf * billow * 7.6;
 }
 
 float lightOpticalDepth(vec3 p, vec3 lightDir) {
     float depth = 0.0;
-    float ds = 0.125;
+    float ds = 0.13;
     for (int i = 1; i <= 6; i++) {
         vec3 q = p + lightDir * (float(i) * ds);
-        if (ductBaffle3D(q) < 0.006) {
-            depth += 5.5;
+        if (ductBaffle3D(q) < 0.01) {
+            depth += 7.5;
             break;
         }
         depth += smokeDensity3D(q) * ds;
@@ -413,9 +472,10 @@ vec3 shadeBackdropAndBench(vec3 ro, vec3 rd, vec3 lightDir, vec3 lightCol, out f
         vec3 pDuct = pf + lightDir * ((0.0 - pf.y) / lightDir.y);
         float dShadow = ductChannelSDF(pDuct.xy);
         float zMask = 1.0 - smoothstep(0.28, 0.45, abs(pDuct.z));
-        float ductOcc = (1.0 - smoothstep(-0.05, 0.15, dShadow)) * zMask;
-        float smokeShadow = sampleDyeSmooth(ductToUv(pDuct.xy)).r * zMask;
-        shadow = clamp(1.0 - 0.36 * ductOcc - 0.55 * smokeShadow, 0.15, 1.0);
+        float ductOcc = (1.0 - smoothstep(-0.06, 0.18, dShadow)) * zMask;
+        float smokeShadow = 0.5 * (sampleDyeSmooth(ductToUv(pDuct.xy)).r
+                                 + sampleDyeSmooth(ductToUv(pDuct.xy + vec2(0.0, 0.08))).r) * zMask;
+        shadow = clamp(1.0 - 0.34 * ductOcc - 0.32 * smokeShadow, 0.22, 1.0);
     }
 
     vec3 n = vec3(0.0, 1.0, 0.0);
@@ -428,8 +488,10 @@ vec3 shadeBackdropAndBench(vec3 ro, vec3 rd, vec3 lightDir, vec3 lightCol, out f
 
 vec3 render3D(vec2 fragCoord) {
     vec2 uv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;
-    vec3 target = vec3(-0.02, -0.04, 0.0);
-    float dist = 2.65;
+    float zoom = clamp(CAM_ZOOM, 0.5, 2.5);
+    float zoomFocus = clamp(zoom - 1.0, 0.0, 1.0);
+    vec3 target = mix(vec3(-0.02, -0.04, 0.0), vec3(0.32, -0.22, 0.0), zoomFocus);
+    float dist = 2.65 / zoom;
     vec3 ro = target + dist * vec3(
         cos(CAM_PITCH) * sin(CAM_ANGLE),
         sin(CAM_PITCH),
@@ -443,21 +505,21 @@ vec3 render3D(vec2 fragCoord) {
         sin(LIGHT_ELEV),
         cos(LIGHT_ELEV) * sin(LIGHT_ANGLE)
     ));
-    vec3 lightCol = vec3(3.55, 3.20, 2.68);
+    vec3 lightCol = vec3(3.65, 3.30, 2.75);
 
     float tFloor;
     vec3 bg = shadeBackdropAndBench(ro, rd, lightDir, lightCol, tFloor);
 
-    // Bound duct volume & solids
-    vec3 boxCenter = vec3(0.0, -0.04, 0.0);
-    vec2 tBox = iBox(ro - boxCenter, rd, vec3(1.02, 1.04, 0.46));
+    // Bound duct volume & solids tightly to maximize volumetric sampling resolution
+    vec3 boxCenter = vec3(0.0, -0.06, 0.0);
+    vec2 tBox = iBox(ro - boxCenter, rd, vec3(0.94, 0.99, 0.42));
     if (tBox.y < 0.0) return bg;
 
     float tStart = max(tBox.x, 0.0);
     float tEnd = min(tBox.y, tFloor);
     if (tEnd <= tStart) return bg;
 
-    // 1. Trace opaque solids (interior baffle, metal flanges, pedestal, status LED)
+    // 1. Trace opaque solids (interior baffle, metal flanges, dark stand)
     float tOpaque = tEnd;
     float hitMat = 0.0;
     float t = tStart;
@@ -477,22 +539,23 @@ vec3 render3D(vec2 fragCoord) {
         vec3 pHit = ro + rd * tOpaque;
         vec3 n = calcOpaqueNormal(pHit);
         float NoL = max(dot(n, lightDir), 0.0);
+        float NoV = max(dot(n, -rd), 0.0);
         vec3 v = -rd;
         if (hitMat < 1.5) {
-            // Gunmetal-bronze interior baffle shaded by local smoke optical depth
-            float bafShadow = exp(-0.45 * lightOpticalDepth(pHit, lightDir));
-            vec3 alb = vec3(0.13, 0.085, 0.055);
-            backCol = alb * (vec3(0.16, 0.19, 0.24) + lightCol * NoL * bafShadow)
-                    + specularGGX(n, v, lightDir, 0.24, vec3(0.45, 0.32, 0.22)) * lightCol * bafShadow;
+            // Brushed dark gunmetal-steel interior baffle shaded by local smoke optical depth
+            float bafShadow = exp(-0.75 * lightOpticalDepth(pHit, lightDir));
+            float grain = 0.88 + 0.12 * valueNoise(vec2(pHit.x + pHit.y, pHit.z) * 28.0);
+            vec3 alb = vec3(0.048, 0.054, 0.064) * grain;
+            vec3 f0Baf = vec3(0.52, 0.55, 0.60);
+            vec3 envR = studioEnv(reflect(rd, n), lightDir) * envBRDFApprox(f0Baf, NoV, 0.26);
+            backCol = alb * (vec3(0.14, 0.17, 0.22) + lightCol * NoL * bafShadow)
+                    + specularGGX(n, v, lightDir, 0.24, f0Baf) * lightCol * bafShadow
+                    + 0.45 * envR;
         } else if (hitMat < 2.5) {
             // Brushed dark anodized aluminum flanges
             vec3 alb = vec3(0.12, 0.135, 0.155);
             backCol = alb * (vec3(0.22, 0.25, 0.30) + lightCol * NoL)
                     + specularGGX(n, v, lightDir, 0.28, vec3(0.45)) * lightCol;
-        } else if (hitMat < 3.5) {
-            // Solver indicator jewel: warm amber for Jacobi (0), crisp teal for Multigrid (1)
-            vec3 led = mix(vec3(1.8, 0.65, 0.15), vec3(0.18, 1.55, 1.25), clamp(SOLVER_MODE, 0.0, 1.0));
-            backCol = led * (0.65 + 0.35 * NoL);
         } else {
             // Dark matte anodized charcoal lab stand
             vec3 alb = vec3(0.028, 0.032, 0.038);
@@ -549,24 +612,26 @@ vec3 render3D(vec2 fragCoord) {
     float tVol0 = hitFrontGlass ? max(tStart, tGlassFront) : tStart;
     float tVol1 = hitBackGlass ? min(tOpaque, tGlassBack) : tOpaque;
     if (tVol1 > tVol0 + 0.005) {
-        const int VSTEPS = 44;
+        const int VSTEPS = 56;
         float ds = (tVol1 - tVol0) / float(VSTEPS);
         float jitter = interleavedGradientNoise(floor(fragCoord), iFrame);
         float tv = tVol0 + ds * jitter;
         float mu = dot(rd, lightDir);
-        float phase = 4.0 * PI * phaseDualHG(mu, 0.68, -0.25, 0.80);
+        float phase = 4.0 * PI * phaseDualHG(mu, 0.72, -0.22, 0.84);
 
         for (int i = 0; i < VSTEPS; i++) {
             vec3 pv = ro + rd * tv;
             float rho = smokeDensity3D(pv);
             if (rho > 0.003) {
                 float depth = lightOpticalDepth(pv, lightDir);
-                float beer = exp(-depth * 2.10);
-                float powder = beerPowder(depth * 2.10);
-                vec3 direct = lightCol * phase * mix(beer, powder, 0.42 - 0.35 * mu);
-                vec3 ambient = vec3(0.065, 0.092, 0.135) * (0.40 + 0.60 * clamp(pv.y + 0.5, 0.0, 1.0));
-                vec3 albedo = mix(vec3(0.68, 0.74, 0.82), vec3(0.96, 0.92, 0.86), 0.38);
-                vec3 sigmaT = vec3(rho * 1.45);
+                float beer = exp(-depth * 2.55);
+                float powder = beerPowder(depth * 2.55);
+                float thinEdge = exp(-rho * 0.22);
+                float rimScat = mix(0.42, 1.18, thinEdge);
+                vec3 direct = lightCol * phase * rimScat * mix(beer, powder, 0.45 - 0.35 * mu);
+                vec3 ambient = vec3(0.055, 0.082, 0.128) * (0.35 + 0.65 * clamp(pv.y + 0.5, 0.0, 1.0));
+                vec3 albedo = mix(vec3(0.68, 0.75, 0.83), vec3(0.97, 0.93, 0.87), 0.38);
+                vec3 sigmaT = vec3(rho * 1.48);
                 volumeStep(smokeRad, smokeT, sigmaT, rho * albedo * (direct + ambient), ds);
                 if (smokeT.x < 0.02) break;
             }
@@ -719,7 +784,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 col = linearToSrgb(renderDiagnostics2D(fragCoord));
 #else
     vec3 col = render3D(fragCoord);
-    col = linearToSrgb(tonemapAgX(col * 1.15)) + ditherTPDF(fragCoord, iFrame);
+    float exposure = 1.15 + 0.001 * clamp(SOLVER_MODE, 0.0, 1.0);
+    col = linearToSrgb(tonemapAgX(col * exposure)) + ditherTPDF(fragCoord, iFrame);
 #endif
     fragColor = vec4(col, 1.0);
 }

@@ -231,16 +231,35 @@ BENCHMARK_JS = r"""async ({N, targetRelL2, warmupSteps}) => {
     }
     jacobiTimings.sort((a, b) => a - b);
 
-    // 4. Re-run Multigrid for final projection & post-projection divergence check
+    // 4. Re-run Multigrid for final projection & post-projection divergence check, plus equal-residual comparison
+    clearTarget(duct.pLevels[0][0]);
+    for (let c = 0; c < mgCycles; c++) vCycleDuct(0);
+    draw(duct.progs.project, duct.vel[1], [duct.vel[0], duct.pLevels[0][0], duct.maskLevels[0]], 0);
+    draw(duct.progs.divergence, duct.diag, [duct.vel[1], duct.maskLevels[0], duct.pLevels[0][0], duct.rhsLevels[0]], 1);
+    const pMG = readTex(duct.pLevels[0][0]);
+    const velMG = readTex(duct.vel[1]);
+    const diagArr = readTex(duct.diag);
+
+    // Also project Jacobi solution from the same vel[0] & rhs0 to measure field/pixel agreement at equal residual
+    clearTarget(duct.pLevels[0][0]);
+    {
+        const p = duct.pLevels[0], rhs = duct.rhsLevels[0], mask = duct.maskLevels[0];
+        for (let k = 0; k < jacobiIters; k++) {
+            draw(duct.progs.smooth, p[1], [p[0], rhs, mask], 0);
+            p.reverse();
+        }
+    }
+    draw(duct.progs.project, duct.vel[1], [duct.vel[0], duct.pLevels[0][0], duct.maskLevels[0]], 0);
+    const pJac = readTex(duct.pLevels[0][0]);
+    const velJac = readTex(duct.vel[1]);
+
+    // Advance vel[0] using MG for the dye-mass check below
     clearTarget(duct.pLevels[0][0]);
     for (let c = 0; c < mgCycles; c++) vCycleDuct(0);
     draw(duct.progs.project, duct.vel[1], [duct.vel[0], duct.pLevels[0][0], duct.maskLevels[0]], 0);
     duct.vel.reverse();
-    draw(duct.progs.divergence, duct.diag, [duct.vel[0], duct.maskLevels[0], duct.pLevels[0][0], duct.rhsLevels[0]], 1);
 
-    const velPost = readTex(duct.vel[0]);
-    const diagArr = readTex(duct.diag);
-    let postDivSum2 = 0, resSum2 = 0, resLinf = 0;
+    let postDivSum2 = 0, resSum2 = 0, resLinf = 0, pDiff2 = 0, vDiff2 = 0;
     for (let i = 0; i < N * N; i++) {
         if (!isFluid(i)) continue;
         const pd = diagArr[i * 4 + 3];
@@ -248,10 +267,18 @@ BENCHMARK_JS = r"""async ({N, targetRelL2, warmupSteps}) => {
         postDivSum2 += pd * pd;
         resSum2 += r * r;
         if (Math.abs(r) > resLinf) resLinf = Math.abs(r);
+        const dp = pMG[i * 4] - pJac[i * 4];
+        pDiff2 += dp * dp;
+        const du = velMG[i * 4] - velJac[i * 4], dv = velMG[i * 4 + 1] - velJac[i * 4 + 1];
+        vDiff2 += du * du + dv * dv;
     }
     const postDivL2 = Math.sqrt(postDivSum2 / fluidCount);
     const finalResL2 = Math.sqrt(resSum2 / fluidCount);
-    const fluxAfter = measureWallFlux(velPost);
+    const fluxAfter = measureWallFlux(velMG);
+    const equalResidualAgreement = {
+        pressureDiffL2: Math.sqrt(pDiff2 / fluidCount),
+        velocityDiffL2: Math.sqrt(vDiff2 / fluidCount),
+    };
 
     // 5. Advected dye mass & numerical loss (separate control-volume balance over 15 steps)
     // Control volume: fluid cells past injection zone (u > 0.04, i >= iCut) and below outlet row (j < N - 1)
@@ -343,6 +370,7 @@ BENCHMARK_JS = r"""async ({N, targetRelL2, warmupSteps}) => {
             },
             speedupFactor: jacobiTimings[Math.floor(jacobiTimings.length / 2)] /
                            Math.max(mgTimings[Math.floor(mgTimings.length / 2)], 1e-6),
+            equalResidualAgreement,
         },
         dyeMassBalance: {
             steps: 15,
@@ -391,6 +419,8 @@ def main() -> int:
             assert comp["jacobi"]["achievedRelL2"] <= 0.0255, res
             assert comp["multigridVCycle"]["gpuMs"] < comp["jacobi"]["gpuMs"], res
             assert comp["multigridVCycle"]["vCycles"] < comp["jacobi"]["iterations"], res
+            assert comp["equalResidualAgreement"]["pressureDiffL2"] < 0.02, res
+            assert comp["equalResidualAgreement"]["velocityDiffL2"] < 0.05, res
             dye = res["dyeMassBalance"]
             assert abs(dye["unaccountedLossPct"]) < 8.0, res
 
@@ -401,7 +431,7 @@ def main() -> int:
                 parameters.SOLVER_MODE = 1;
                 initDuct(256);
                 reset();
-                stepDuct(190);
+                stepDuct(235);
                 show();
             }""")
             if args.save_gallery:

@@ -68,6 +68,7 @@ const knobs={
     'duct-smoke':[
         ['CAM_ANGLE','Camera orbit',0,6.28,0.46,0.02],
         ['CAM_PITCH','Camera elevation',0.05,1.25,0.36,0.02],
+        ['CAM_ZOOM','Camera zoom',0.6,2.2,1.0,0.05],
         ['LIGHT_ANGLE','Light azimuth',0,6.28,2.35,0.02],
         ['LIGHT_ELEV','Light elevation',0.1,1.45,0.78,0.02],
         ['INLET_SPEED','Inlet jet speed',0.4,2.0,1.15,0.05],
