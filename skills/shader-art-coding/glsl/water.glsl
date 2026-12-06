@@ -71,3 +71,38 @@ float causticLace(vec2 p, float time, float footprint) {
     float line=1.0-smoothstep(0.055,0.055+width,abs(f));
     return mix(line,0.085,smoothstep(0.08,0.32,footprint));
 }
+
+/// Analytic C2-smooth tidal channel cross-section: returns vec2(elevation, dh/ddist) for unsigned distance dist
+/// from the channel centerline. Flat at bedDepth inside floorWidth and bankHeight beyond halfWidth, with zero
+/// first and second derivatives at both endpoints for seam-free tile joins.
+/// @use salt-marsh creeks, rivers, canals, levee cross-sections, connected WFC terrain tiles
+vec2 channelCrossSection(float dist, float floorWidth, float halfWidth, float bedDepth, float bankHeight) {
+    float fw = max(floorWidth, 0.0);
+    float span = max(halfWidth - fw, 1e-4);
+    float d = abs(dist);
+    if (d <= fw) return vec2(bedDepth, 0.0);
+    if (d >= fw + span) return vec2(bankHeight, 0.0);
+    float t = (d - fw) / span;
+    float s = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    float ds = 30.0 * t * t * (t - 1.0) * (t - 1.0);
+    return vec2(mix(bedDepth, bankHeight, s), (bankHeight - bedDepth) * ds / span);
+}
+
+/// Shoreline-hugging wave ripples and foam mask from top-down shore distance (>= 0 in water) and water depth.
+/// Returns vec2(rippleOffset, foamMask). Vanishes on dry land (waterDepth <= 0) and attenuates subpixel bands.
+/// @use estuary shorelines, salt-marsh banks, shallow coastal wave masks
+/// @range foamMask in [0,1]
+/// @see Felix Turner, hex-map-wfc WavesMask concept (original analytic formulation)
+vec2 shorelineWaveMask(float shoreDist, float waterDepth, float time, float wavelength, float footprint) {
+    if (waterDepth <= 0.0) return vec2(0.0);
+    float wl = max(wavelength, 0.05);
+    float dist = max(shoreDist, 0.0);
+    float keep = smoothstep(2.0, 6.0, wl / max(footprint, 1e-5));
+    float shoreBand = exp(-dist / (2.5 * wl)) * smoothstep(0.0, 0.06, waterDepth);
+    float phase = TAU * dist / wl + time * waterDispersion(TAU / wl, max(waterDepth, 0.05), 9.81);
+    float ripple = 0.018 * shoreBand * keep * sin(phase);
+    float crest = smoothstep(0.25, 0.92, 0.5 + 0.5 * sin(phase));
+    float shallow = 1.0 - smoothstep(0.02, 0.34, waterDepth);
+    float foam = clamp(shoreBand * (0.45 * shallow + 0.55 * crest * keep * exp(-dist / (1.4 * wl))), 0.0, 1.0);
+    return vec2(ripple, foam);
+}

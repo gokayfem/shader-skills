@@ -64,7 +64,8 @@ const knobs={
     'morpho':[['LAYER_PERIOD_NM','Layer period (nm)',145,184,172,1],['WING_BEAT','Wingbeat rate',0,2,0.62,0.02]],
     'comb-jelly':[['KEY_LIGHT','Side light',0,2,1,0.02],['BEAT_SPEED','Comb beat',0,6,2.6,0.1]],
     'streamline-press':[['RADIUS','Cylinder radius',0.18,0.7,0.37,0.01]],
-    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]]
+    'reaction-diffusion':[['FEED','Feed',0.018,0.060,0.035,0.001],['KILL','Removal',0.045,0.070,0.061,0.001]],
+    'salt-marsh':[['SEED','Seed',1,100,40,1],['TIDE','Tide (m)',-0.24,0.60,0.10,0.01],['FAILED_SEED','Failed seed (#664)',0,1,0,1],['SUN_ANGLE','Sun angle',-1.2,1.2,0.35,0.05],['CAMERA_YAW','Camera orbit',-1.0,1.0,0.0,0.05],['FLOOD_WAVE','Wave / flood',0.0,2.0,1.0,0.05]]
 };
 const diagnosticNames={
     'patinated-brass':{2:'Relief normals',5:'Grain / recess / patina'},
@@ -77,7 +78,8 @@ const diagnosticNames={
     'comb-jelly':{3:'Front / rear / thickness'},
     'lensed-disk':{3:'Direct / secondary disk'},
     'streamline-press':{2:'Flow direction and speed'},
-    'reaction-diffusion':{3:'Concentrations U and V'}
+    'reaction-diffusion':{3:'Concentrations U and V'},
+    'salt-marsh':{1:'Sockets & water levels',2:'Surface normals',3:'Drainage reachability',4:'WavesMask & shore',5:'Levee clearance vs test tide',6:'Constraint failure inspector'}
 };
 let parameters={};
 const useTransfer=()=>scene?.kind==='transfer' && element('reuse').checked;
@@ -95,7 +97,7 @@ function controls(){
         const label=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('output');
         slider.type='range'; Object.assign(slider,{min,max,step,value:initial});
         value.value=String(initial);parameters[name]=initial;
-        slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();show();};
+        slider.oninput=()=>{parameters[name]=Number(slider.value);value.value=slider.value;if(name==="INCLINATION")refreshTransfer();if(name==="PANEL_X" && scene.kind==="radiosity")solveRoom();if(scene.kind==="salt-marsh" && (name==="SEED" || name==="FAILED_SEED"))solveSaltMarshScene();show();};
         label.append(desc,slider,value);holder.append(label);
     }
     holder.hidden=!holder.childElementCount;
@@ -120,7 +122,7 @@ function link(source,preserveAlpha=false) {
         const message=gl.getProgramInfoLog(p); gl.deleteProgram(p); throw Error(message);
     }
     const loc = name=>gl.getUniformLocation(p,name);
-    return {p,knobs:Object.keys(parameters).map(k=>[k,loc(k)]),res:loc('iResolution'),frame:loc('iFrame'),time:loc('iTime'),mouse:loc('iMouse')};
+    return {p,knobs:Object.keys(parameters).map(k=>[k,loc(k)]),res:loc('iResolution'),frame:loc('iFrame'),time:loc('iTime'),mouse:loc('iMouse'),ch0:loc('iChannel0'),ch1:loc('iChannel1'),chRes:loc('iChannelResolution')};
 }
 function target(w,h,fullPrecision=false) {
     const tex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -132,17 +134,60 @@ function target(w,h,fullPrecision=false) {
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('Floating-point framebuffer unavailable.');
     return {tex,fb,w,h};
 }
-function draw(shader,destination,texture,index) {
+function uploadFloatTexture(existing,w,h,internalFormat,filter,data) {
+    const tex=existing||gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,internalFormat,w,h,0,gl.RGBA,gl.FLOAT,data);
+    for (const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,k,filter);
+    for (const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+    return {tex,fb:null,w,h};
+}
+function solveSaltMarshScene() {
+    if (typeof SaltMarshSolver==='undefined') return;
+    const useFailed=Number(parameters.FAILED_SEED)>=0.5;
+    const seed=useFailed?SaltMarshSolver.PUBLISHED_FAILED_SEED:Math.round(Number(parameters.SEED)||40);
+    const res=SaltMarshSolver.solveSaltMarsh(seed,{includeTextures:true});
+    window.LAST_SALT_MARSH_SOLVE=res;
+    const t=res.textures;
+    targets[0]=uploadFloatTexture(targets[0]?.tex,t.fieldWidth,t.fieldHeight,gl.RGBA16F,gl.LINEAR,t.fieldTex);
+    targets[1]=uploadFloatTexture(targets[1]?.tex,t.cellWidth,t.cellHeight,gl.RGBA32F,gl.NEAREST,t.cellTex);
+    if (res.ok) {
+        const v=res.verification;
+        element('hint').textContent='Seed '+seed+' solved: '+v.channelCells+' connected channel cells (100% reach estuary outlet), '+v.leveeCells+' dry levees (min crest '+t.minLeveeCrest.toFixed(2)+' m > test tide '+SaltMarshSolver.DATUM.TEST_TIDE.toFixed(2)+' m).';
+    } else {
+        const f=res.failure;
+        element('hint').textContent='FAILED seed #'+seed+' ['+f.constraint+'] at cell ('+f.failingCell.col+','+f.failingCell.row+'): '+f.reason;
+    }
+}
+function draw(shader,destination,texture,index,texture1=null,res0=null,res1=null) {
     const w=destination?.w??canvas.width, h=destination?.h??canvas.height;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,destination?.fb??null); gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,destination?.fb??null);
     gl.viewport(0,0,w,h); gl.useProgram(shader.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texture);
+    if (shader.ch0!==null) gl.uniform1i(shader.ch0,0);
+    if (texture1) {
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,texture1);
+        if (shader.ch1!==null) gl.uniform1i(shader.ch1,1);
+        gl.activeTexture(gl.TEXTURE0);
+    }
+    if (shader.chRes!==null) {
+        gl.uniform3fv(shader.chRes,new Float32Array([
+            res0?res0[0]:0,res0?res0[1]:0,1,
+            res1?res1[0]:0,res1?res1[1]:0,1,
+            0,0,0,0,0,0
+        ]));
+    }
     for(const [name,location] of shader.knobs) gl.uniform1f(location,parameters[name]);
     gl.uniform3f(shader.res,w,h,1); gl.uniform1f(shader.time,time); gl.uniform1i(shader.frame,index);
     gl.uniform4f(shader.mouse,mouse[0]*w,mouse[1]*h,mouse[2]*w,mouse[3]*h);
     gl.drawArrays(gl.TRIANGLES,0,3);
 }
 function show() {
-    draw(image,null,targets.length?targets[0].tex:null,frame);
+    if (scene.kind==='salt-marsh' && targets.length>=2) {
+        draw(image,null,targets[0].tex,frame,targets[1].tex,[targets[0].w,targets[0].h],[targets[1].w,targets[1].h]);
+    } else {
+        draw(image,null,targets.length?targets[0].tex:null,frame);
+    }
     element('clock').value=scene.kind==='simulation' ? 'Step '+frame : time.toFixed(1)+' s';
 }
 function advanceSimulation(steps) {
@@ -168,7 +213,7 @@ function load() {
     cancelAnimationFrame(nextFrame);
     if (image) gl.deleteProgram(image.p);
     if (buffer) gl.deleteProgram(buffer.p);
-    for(const t of targets){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb);}
+    for(const t of targets){gl.deleteTexture(t.tex);if(t.fb)gl.deleteFramebuffer(t.fb);}
     image=null; buffer=null; targets=[];
     resetCadence();
     scene=DATA.scenes[menu.value];
@@ -183,7 +228,9 @@ function load() {
         element('reuse').checked=false;element('reuse').disabled=true;
     }
     controls(); image=link(displaySource());
-    if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
+    if(scene.kind==='salt-marsh') {
+        solveSaltMarshScene();
+    } else if(scene.buffer && (scene.kind!=='transfer' || !element('reuse').disabled)){
         if(!gl.getExtension('EXT_color_buffer_float')) throw Error('This study requires floating-point render targets.');
         buffer=link(scene.buffer,scene.kind==='transfer');
         if(scene.kind==='transfer') {

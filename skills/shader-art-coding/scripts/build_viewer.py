@@ -34,13 +34,16 @@ def build(output, check=False):
     disk["kind"] = "transfer"
     disk["buffer"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 1")
     disk["cachedImage"] = disk["image"].replace("#define DISK_PASS 0", "#define DISK_PASS 2")
+    if "salt-marsh" in scenes:
+        scenes["salt-marsh"]["kind"] = "salt-marsh"
     for name, (kind, stages) in multipass_sources(lib).items():
         scenes[name] = {"kind": kind, "image": stages["image"], "buffer": stages["buffer-a"]}
     for scene in scenes.values():
         scene["modes"] = sorted({int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", scene["image"])} | {0})
     assets = gt.SKILL_DIR / "viewer"
+    solver_js = (gt.SKILL_DIR / "scripts/salt_marsh_solver.js").read_text()
     data = {"prelude": gt.SHADERTOY_PRELUDE.replace("uniform sampler2D", "uniform highp sampler2D"), "main": gt.MAIN_COMPLETE, "scenes": scenes}
-    html = (assets / "viewer.html").read_text().replace("/*VIEWER_JS*/", (assets / "viewer.js").read_text())
+    html = (assets / "viewer.html").read_text().replace("/*VIEWER_JS*/", solver_js + "\n" + (assets / "viewer.js").read_text())
     html = html.replace("/*SCENE_DATA*/null", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
     if check:
         if not output.is_file() or output.read_text() != html:

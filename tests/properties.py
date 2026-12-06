@@ -391,6 +391,44 @@ PROPERTIES = [
         if (any(greaterThan(abs(h.zw - floor(h.zw + 0.5)), vec2(1e-3)))) f |= 1;
         if (hexEdgeDistance(h.xy) < -1e-4) f |= 2;
         return f;""", {}),
+    ("hexInteriorWindow vanishes at hex edges, hits 1 at center and stays in [0,1]", """
+        vec2 p = (a.xy - 0.5) * 30.0;
+        vec4 h = hexGrid(p);
+        float margin = 0.05 + 0.35 * b.x;
+        float w = hexInteriorWindow(h.xy, margin);
+        int f = 0;
+        if (isnan(w) || w < 0.0 || w > 1.0) f |= 1;
+        if (abs(hexInteriorWindow(vec2(0.0), margin) - 1.0) > 1e-5) f |= 2;
+        if (hexInteriorWindow(vec2(0.5, 0.0), margin) != 0.0) f |= 4;
+        if (hexInteriorWindow(vec2(0.25, 0.4330127), margin) != 0.0) f |= 8;
+        return f;""", {}),
+    ("channelCrossSection matches endpoints, zero endpoint slope and analytic derivative", """
+        float fw = 0.2 + 0.8 * a.x;
+        float hw = fw + 0.5 + 3.0 * a.y;
+        float bed = -1.2 + 0.6 * a.z;
+        float bank = 0.2 + 1.2 * a.w;
+        float d = (hw + 0.6) * b.x;
+        vec2 cs = channelCrossSection(d, fw, hw, bed, bank);
+        float e = 1e-3;
+        float fd = (channelCrossSection(d + e, fw, hw, bed, bank).x - channelCrossSection(max(0.0, d - e), fw, hw, bed, bank).x) / (d > e ? 2.0 * e : (d + e));
+        int f = 0;
+        if (isnan(cs.x) || isnan(cs.y) || cs.x < bed - 1e-5 || cs.x > bank + 1e-5) f |= 1;
+        if (abs(channelCrossSection(0.0, fw, hw, bed, bank).x - bed) > 1e-5 || channelCrossSection(0.0, fw, hw, bed, bank).y != 0.0) f |= 2;
+        if (abs(channelCrossSection(hw, fw, hw, bed, bank).x - bank) > 1e-5 || channelCrossSection(hw, fw, hw, bed, bank).y != 0.0) f |= 4;
+        if (d > fw + 0.02 && d < hw - 0.02 && abs(cs.y - fd) > 0.02 * (1.0 + abs(fd))) f |= 8;
+        return f;""", {}),
+    ("shorelineWaveMask vanishes on dry land, stays bounded and filters subpixel waves", """
+        float sd = a.x * 8.0;
+        float depth = 0.01 + a.y * 2.0;
+        float wl = 0.3 + b.x * 2.0;
+        vec2 m = shorelineWaveMask(sd, depth, b.y * 10.0, wl, 0.01);
+        vec2 dry = shorelineWaveMask(sd, -0.05 * a.z, b.y * 10.0, wl, 0.01);
+        vec2 farFp = shorelineWaveMask(sd, depth, b.y * 10.0, wl, wl * 2.0);
+        int f = 0;
+        if (any(isnan(m)) || m.y < 0.0 || m.y > 1.0) f |= 1;
+        if (any(notEqual(dry, vec2(0.0)))) f |= 2;
+        if (abs(farFp.x) > 1e-6) f |= 4;
+        return f;""", {}),
     ("smooth unions never exceed min and match it far apart", """
         float x = (a.x - 0.5) * 4.0, y = (a.y - 0.5) * 4.0, k = 0.05 + a.z;
         int f = 0;

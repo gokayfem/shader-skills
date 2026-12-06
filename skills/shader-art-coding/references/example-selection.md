@@ -61,6 +61,7 @@ For an exact helper, run `python3 scripts/glsl_tools.py examples fresnelDielectr
 |---|---|---|
 | [ocean](../templates/ocean.glsl) | `traceOcean`, `oceanDetail`, `waveKeep` | Compare the nearest crest and the horizon in the normal and foam views. Move the camera to expose distant glint shimmer and missed grazing intersections. |
 | [coastal-water](../templates/coastal-water.glsl) | `coastBed`, `coastWaves`, `traceCoast`, `renderCoast` | Follow a ray from water entry to bed. Compare mode 1 optical path, mode 5 Fresnel and mode 6 transmission at shallow and deep points before tuning water color. |
+| [salt-marsh](../templates/salt-marsh.glsl) | `smTerrainHeight`, `smSampleField`, `smDebugOverlay`, `renderSaltMarsh` | Inspect socket edges and elevation levels in mode 1, outlet-graph reachability in mode 3, top-down WavesMask shoreline bands in mode 4, dry-levee clearance vs test tide in mode 5, and failed-seed contradictions in mode 6. |
 | [volumetric-clouds](../templates/volumetric-clouds.glsl) | `cloudDensity`, `render` | Use mode 5 for density/transmittance and mode 6 for illumination. Compare a sunlit edge and a thick core with the same exposure. |
 | [tide-observatory](../templates/tide-observatory.glsl) | `landHeight`, `mainImage` | At fixed framing, vary tidal height and lunar phase separately. Mode 3 separates cloud coverage, moon illumination and land silhouette. |
 

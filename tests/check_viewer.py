@@ -104,6 +104,42 @@ def main():
                     return {changed,coated,clear};
                 }""")
                 assert all(value > 0 for value in masks.values()), masks
+            if name == "salt-marsh":
+                assert modes == ["0", "1", "2", "3", "4", "5", "6"], modes
+                before = page.locator("#view").evaluate("c=>c.toDataURL()")
+                solved = page.evaluate("""() => ({
+                    ok: window.LAST_SALT_MARSH_SOLVE?.ok,
+                    verifOk: window.LAST_SALT_MARSH_SOLVE?.verification?.ok,
+                    seed: window.LAST_SALT_MARSH_SOLVE?.seed,
+                    states: window.LAST_SALT_MARSH_SOLVE?.cellStates,
+                })""")
+                assert solved["ok"] and solved["verifOk"], solved
+                tide_slider = page.get_by_label("Tide (m)", exact=False)
+                tide_slider.fill("0.55")
+                assert page.locator("#view").evaluate("c=>c.toDataURL()") != before
+                tide_slider.fill("0.1")
+                seed_slider = page.get_by_role("slider", name="Seed", exact=True)
+                alt_seed = "42" if solved["seed"] != 42 else "19"
+                seed_slider.fill(alt_seed)
+                alt_states = page.evaluate("window.LAST_SALT_MARSH_SOLVE?.cellStates")
+                assert alt_states != solved["states"] and page.locator("#view").evaluate("c=>c.toDataURL()") != before
+                seed_slider.fill(str(solved["seed"]))
+                page.select_option("#mode", "6")
+                solved_m6 = page.locator("#view").evaluate("c=>c.toDataURL()")
+                failed_slider = page.get_by_label("Failed seed", exact=False)
+                failed_slider.fill("1")
+                failed = page.evaluate("""() => ({
+                    ok: window.LAST_SALT_MARSH_SOLVE?.ok,
+                    seed: window.LAST_SALT_MARSH_SOLVE?.seed,
+                    pub: window.SaltMarshSolver?.PUBLISHED_FAILED_SEED,
+                    constraint: window.LAST_SALT_MARSH_SOLVE?.failure?.constraint,
+                    hint: element('hint').textContent,
+                })""")
+                assert failed["ok"] is False and failed["seed"] == failed["pub"] and failed["constraint"] in failed["hint"], failed
+                assert page.locator("#view").evaluate("c=>c.toDataURL()") != solved_m6
+                failed_slider.fill("0")
+                page.select_option("#mode", "0")
+                assert not page.locator("#error").inner_text(), name
             checks[name] = round(mean, 2)
         page.select_option("#scene", "room-radiosity")
         radiance = page.evaluate("""() => {

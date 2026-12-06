@@ -67,6 +67,7 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 | Streamline engraving | [Cabral and Leedom](https://www.osti.gov/servlets/purl/10185520-hIb0EP/), [MIT cylinder flow](https://web.mit.edu/fluids-modules/www/potential_flows/Lectures/lec10/lecture10.pdf) | Bidirectional midpoint integration, tapered noise convolution and procedural print |
 | Reaction–diffusion | [Pearson](https://arxiv.org/abs/patt-sol/9304003) | Original finite-difference ping-pong simulation and relief display |
 | Elevation texture reuse | [Asirvatham and Hoppe](https://hhoppe.com/proj/gpugcm/) | Fixed rectangular cache for the existing alpine scene |
+| Salt-marsh channel WFC topology & shoreline wave mask | [Felix Turner, hex-map-wfc](https://github.com/felixturner/hex-map-wfc) (`HexWFCCore.js`, `WavesMask.js`), [Bruno Simon, wave-function-collapse-2d-tiles](https://github.com/brunosimon/wave-function-collapse-2d-tiles) (`Solver.js`), and `glsl-studies` `08_tidal_marsh.glsl` | Original typed-socket hex WFC solver with level-preserving edge keys, outlet-graph reachability pass, failure diagnostics, top-down shoreline wave mask, and intertidal marsh shader |
 
 ## World studies
 
