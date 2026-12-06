@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "build" / "temporal-reproject"
 
 EVAL_PATH_JS = """
-({pathName, frames, dt, seed, width, height, captureFrame}) => {
+({pathName, frames, dt, seed, width, height, captureFrame, stripFrames}) => {
   const api = window.VIEWER_API;
   if (!api) throw Error('VIEWER_API unavailable');
   api.setPlaying(false);
@@ -44,6 +44,7 @@ EVAL_PATH_JS = """
 
   let prevAccum = null;
   let prevRaw = null;
+  let prevMeta = null;
   const trailRun = new Uint16Array(n);
   let maxTrailFrames = 0;
   let trailEvents = 0;
@@ -52,6 +53,9 @@ EVAL_PATH_JS = """
   let disoccSum = 0, disoccCount = 0;
   let mutSum = 0, mutCount = 0;
   let mutMcSum = 0, mutMcCount = 0;
+  let waterAfterReedSum = 0, waterAfterReedMax = 0, waterAfterReedCount = 0;
+  let waterReflDisoccSum = 0, waterReflDisoccMax = 0, waterReflDisoccCount = 0;
+  let waterStableCount = 0, waterFalseRejCount = 0;
   let cutChecked = false, cutRejectedPct = 0, cutMaxRawDiff = 0;
   let maxAgeSeen = 0, minDisoccPct = 100, maxDisoccPct = 0;
   const frameSamplesMs = [];
@@ -59,6 +63,7 @@ EVAL_PATH_JS = """
   const probe = new Uint8Array(4);
 
   const captures = {};
+  const stripSet = new Set(stripFrames || []);
 
   for (let f = 0; f < frames; f++) {
     const t0 = performance.now();
@@ -147,6 +152,27 @@ EVAL_PATH_JS = """
           trailRun[i] = 0;
         }
       }
+
+      // Wet-reflection disocclusion ghosting & false-rejection metrics on FEAT_WATER (meta.x == 2)
+      if (prevRaw && prevMeta && f > 0 && !st.cut && Math.abs(meta[o] - 2.0) < 0.25) {
+        const lPrevRaw = tonemapLum(prevRaw[o], prevRaw[o + 1], prevRaw[o + 2]);
+        const prevIsReed = Math.abs(prevMeta[o] - 3.0) < 0.25;
+        const prevIsWater = Math.abs(prevMeta[o] - 2.0) < 0.25;
+        if (prevIsReed) {
+          waterAfterReedSum += err;
+          if (err > waterAfterReedMax) waterAfterReedMax = err;
+          waterAfterReedCount++;
+        }
+        if (prevIsReed || (prevIsWater && Math.abs(lRaw - lPrevRaw) > 0.12)) {
+          waterReflDisoccSum += err;
+          if (err > waterReflDisoccMax) waterReflDisoccMax = err;
+          waterReflDisoccCount++;
+        }
+        if (prevIsWater && Math.abs(lRaw - lPrevRaw) < 0.05) {
+          waterStableCount++;
+          if (rejected) waterFalseRejCount++;
+        }
+      }
     }
 
     if (nanCount > 0) throw Error(`NaN/Inf in ${pathName} frame ${f}: ${nanCount}`);
@@ -186,6 +212,15 @@ EVAL_PATH_JS = """
       }
       api.setMode(0);
       captures[tag] = { frame: f, time: st.time, cut: st.cut, rejectedPct: 100 * rejectedPx / n, modePngs };
+    } else if (stripSet.has(f)) {
+      const tag = `strip_f${String(f).padStart(2, '0')}`;
+      const modePngs = {};
+      for (const m of [1, 0, 5, 6, 2]) {
+        api.setMode(m);
+        modePngs[m] = canvas.toDataURL('image/png');
+      }
+      api.setMode(0);
+      captures[tag] = { frame: f, time: st.time, cut: st.cut, rejectedPct: 100 * rejectedPx / n, modePngs };
     } else if (pathName === 'cut' && f >= captureFrame - 2 && f <= captureFrame + 3) {
       const tag = `seq_f${f}`;
       const modePngs = {};
@@ -199,6 +234,7 @@ EVAL_PATH_JS = """
 
     prevAccum = accum;
     prevRaw = raw;
+    prevMeta = meta;
   }
 
   const sortedMs = [...frameSamplesMs].sort((a, b) => a - b);
@@ -217,6 +253,13 @@ EVAL_PATH_JS = """
     disoccludedPixelError: Number((disoccSum / Math.max(disoccCount, 1)).toFixed(6)),
     mutuallyVisibleError: Number((mutSum / Math.max(mutCount, 1)).toFixed(6)),
     mutuallyVisibleMotionCompError: Number((mutMcSum / Math.max(mutMcCount, 1)).toFixed(6)),
+    waterAfterReedDirectGhostErr: Number((waterAfterReedSum / Math.max(waterAfterReedCount, 1)).toFixed(6)),
+    waterAfterReedDirectGhostMax: Number(waterAfterReedMax.toFixed(6)),
+    waterAfterReedPixels: waterAfterReedCount,
+    waterReflDisoccGhostErr: Number((waterReflDisoccSum / Math.max(waterReflDisoccCount, 1)).toFixed(6)),
+    waterReflDisoccGhostMax: Number(waterReflDisoccMax.toFixed(6)),
+    waterReflDisoccPixels: waterReflDisoccCount,
+    waterFalseRejectionPct: Number((100 * waterFalseRejCount / Math.max(waterStableCount, 1)).toFixed(3)),
     minDisoccludedPct: Number(minDisoccPct.toFixed(3)),
     maxDisoccludedPct: Number(maxDisoccPct.toFixed(3)),
     maxHistoryAge: Number(maxAgeSeen.toFixed(2)),
@@ -306,19 +349,24 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=270)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--frames", type=int, default=36)
+    parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
     args = parser.parse_args()
+
+    out_dir = args.out_dir
+    if not out_dir.is_absolute():
+        out_dir = ROOT / out_dir
 
     studies_html = ROOT / "gallery" / "studies.html"
     if not studies_html.is_file():
         raise SystemExit(f"Missing {studies_html}; run tests/build_gallery.py first")
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     path_specs = [
-        ("still", args.frames, 1.0 / 60.0, args.frames - 1),
-        ("strafe", args.frames, 1.0 / 30.0, args.frames // 2),
-        ("wind-only", args.frames, 1.0 / 30.0, args.frames // 2),
-        ("disocclusion", args.frames, 1.0 / 30.0, args.frames // 2),
-        ("cut", 38, 1.0 / 60.0, 30),
+        ("still", args.frames, 1.0 / 60.0, args.frames - 1, []),
+        ("strafe", args.frames, 1.0 / 30.0, args.frames // 2, []),
+        ("wind-only", args.frames, 1.0 / 30.0, args.frames // 2, [6, 12, 24]),
+        ("disocclusion", args.frames, 1.0 / 30.0, args.frames // 2, [6, 12, 24]),
+        ("cut", 38, 1.0 / 60.0, 30, []),
     ]
 
     mode_labels = {
@@ -349,7 +397,7 @@ def main() -> int:
             {"seed": args.seed, "width": args.width, "height": args.height},
         )
 
-        for path_name, n_frames, dt, cap_frame in path_specs:
+        for path_name, n_frames, dt, cap_frame, strip_frames in path_specs:
             res = page.evaluate(
                 EVAL_PATH_JS,
                 {
@@ -360,29 +408,41 @@ def main() -> int:
                     "width": args.width,
                     "height": args.height,
                     "captureFrame": cap_frame,
+                    "stripFrames": strip_frames,
                 },
             )
             captures = res.pop("captures")
             all_metrics.append(res)
 
-            # Save diagnostic grids and individual beauty/raw/rejection PNGs
+            # Save diagnostic grids, motion strips, and individual beauty/raw/rejection PNGs
             seq_panels = []
-            for tag, cap in sorted(captures.items()):
+            motion_strip_rows = []
+            for tag, cap in sorted(captures.items(), key=lambda kv: (kv[1]["frame"], kv[0])):
                 imgs = {int(m): decode_png(url) for m, url in cap["modePngs"].items()}
                 if tag.startswith("seq_"):
                     for m in (0, 1, 6):
                         if m in imgs:
                             seq_panels.append((f"{path_name} {tag} {mode_labels[m]}", imgs[m]))
+                elif tag.startswith("strip_"):
+                    for m in (1, 0, 5, 6, 2):
+                        if m in imgs:
+                            motion_strip_rows.append((f"{path_name} f={cap['frame']} {mode_labels[m]}", imgs[m]))
                 else:
                     panels = [(f"{path_name} {tag} {mode_labels[m]}", imgs[m]) for m in sorted(imgs)]
-                    save_grid(panels, OUT_DIR / f"{path_name}_{tag}_diagnostics.png", cols=3)
-                    imgs[0].save(OUT_DIR / f"{path_name}_{tag}_accum.png")
+                    save_grid(panels, out_dir / f"{path_name}_{tag}_diagnostics.png", cols=3)
+                    imgs[0].save(out_dir / f"{path_name}_{tag}_accum.png")
                     if 1 in imgs:
-                        imgs[1].save(OUT_DIR / f"{path_name}_{tag}_raw.png")
+                        imgs[1].save(out_dir / f"{path_name}_{tag}_raw.png")
                     if 6 in imgs:
-                        imgs[6].save(OUT_DIR / f"{path_name}_{tag}_reject.png")
+                        imgs[6].save(out_dir / f"{path_name}_{tag}_reject.png")
+                    if path_name in ("wind-only", "disocclusion"):
+                        for m in (1, 0, 5, 6, 2):
+                            if m in imgs:
+                                motion_strip_rows.append((f"{path_name} f={cap['frame']} {mode_labels[m]}", imgs[m]))
+            if motion_strip_rows:
+                save_grid(motion_strip_rows, out_dir / f"{path_name}_motion_strip.png", cols=5)
             if seq_panels:
-                save_grid(seq_panels, OUT_DIR / f"{path_name}_cut_trail_sequence.png", cols=3)
+                save_grid(seq_panels, out_dir / f"{path_name}_cut_trail_sequence.png", cols=3)
 
         browser.close()
 
@@ -414,7 +474,7 @@ def main() -> int:
         "determinismAndReset": det_res,
         "paths": all_metrics,
     }
-    (OUT_DIR / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     return 0
 

@@ -14,8 +14,11 @@ layout(location = 3) out vec4 outMeta;
 
 void main() {
     vec3 n = normalize(vWorldNormal);
-    if (!gl_FrontFacing && vMeta.x > 0.5) {
-        n = normalize(mix(n, -n, 0.35));
+    vec3 v = normalize(uCamPos - vWorldPos);
+    if (vMeta.x > 0.5) {
+        // Keep two-sided foliage normals facing the viewer hemisphere to prevent backface black pinholes
+        float nv = dot(n, v);
+        if (nv < 0.0) n = normalize(n - 1.65 * nv * v);
     }
     vec3 hdr = shadeForestSurface(vWorldPos, n, uCamPos, vAlbedo, vMeta.z, vMeta.x, vMeta.w);
     float dist = length(vWorldPos - uCamPos);

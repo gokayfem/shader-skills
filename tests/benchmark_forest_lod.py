@@ -265,13 +265,18 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=360)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--frames", type=int, default=24)
+    parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
     args = parser.parse_args()
+
+    out_dir = args.out_dir
+    if not out_dir.is_absolute():
+        out_dir = ROOT / out_dir
 
     studies_html = ROOT / "gallery" / "studies.html"
     if not studies_html.is_file():
         raise SystemExit(f"Missing {studies_html}; run tests/build_gallery.py first")
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     paths = ["still", "strafe", "wind-only"]
     reps = ["all-mesh", "upright-cards", "parallax-impostors", "lod-2band"]
     dt = 1.0 / 30.0
@@ -364,7 +369,90 @@ def main() -> int:
                     "meanMotionCompLumErrorTree": cand["meanMotionCompLumErrorTree"],
                     "meanDisocclusionFraction": cand["meanDisocclusionFraction"],
                 })
-            make_sheet(comp_panels, OUT_DIR / f"compare_{p}.png", cols=2)
+            make_sheet(comp_panels, out_dir / f"compare_{p}.png", cols=2)
+            if p in ("strafe", "wind-only"):
+                idxs = sorted({min(args.frames - 1, max(1, (k * (args.frames - 1)) // 4)) for k in range(1, 5)})
+                strip_panels = []
+                for r in reps:
+                    for fi in idxs:
+                        strip_panels.append((f"{p} | {r} f={fi}", raw_runs[p][r]["images"][fi]))
+                make_sheet(strip_panels, out_dir / f"{p}_motion_strip.png", cols=len(idxs))
+
+        # Save hero frames (still) and mesh<->impostor transition zone / close-up check
+        raw_runs["still"]["all-mesh"]["images"][-1].save(out_dir / "hero_still_all_mesh.png")
+        raw_runs["still"]["lod-2band"]["images"][-1].save(out_dir / "hero_still_lod_2band.png")
+
+        # Check if close-up preset/option is supported by forest-lod custom renderer
+        closeup_hook = page.evaluate("""() => {
+            const api = window.VIEWER_API;
+            api.setCustomOption('viewPreset', 'closeup');
+            const st = api.getState().customStats || {};
+            const ok = st.viewPreset === 'closeup';
+            if (ok) api.setCustomOption('viewPreset', 'hero');
+            return ok;
+        }""")
+        if closeup_hook:
+            cu_urls = page.evaluate("""({seed, width, height}) => {
+                const api = window.VIEWER_API;
+                api.setPlaying(false);
+                api.setSeed(seed);
+                api.setResolution(width, height);
+                api.setPath('still');
+                api.setCustomOption('viewPreset', 'closeup');
+                const out = {};
+                for (const rep of ['all-mesh', 'upright-cards', 'parallax-impostors', 'lod-2band']) {
+                    api.setCustomOption('representation', rep);
+                    api.setMode(0);
+                    api.reset();
+                    out[rep] = canvas.toDataURL('image/png');
+                }
+                api.setCustomOption('representation', 'lod-2band');
+                api.setMode(3);
+                api.reset();
+                out['lod_bands'] = canvas.toDataURL('image/png');
+                api.setMode(2);
+                api.reset();
+                out['normals'] = canvas.toDataURL('image/png');
+                api.setMode(0);
+                api.setCustomOption('viewPreset', 'hero');
+                return out;
+            }""", {"seed": args.seed, "width": args.width, "height": args.height})
+            decode_png(cu_urls["lod-2band"]).save(out_dir / "lod_closeup_lod_2band.png")
+            make_sheet(
+                [
+                    ("Closeup | all-mesh", decode_png(cu_urls["all-mesh"])),
+                    ("Closeup | upright-cards", decode_png(cu_urls["upright-cards"])),
+                    ("Closeup | parallax-impostors", decode_png(cu_urls["parallax-impostors"])),
+                    ("Closeup | lod-2band", decode_png(cu_urls["lod-2band"])),
+                    ("Closeup | LOD Band/Rep ID", decode_png(cu_urls["lod_bands"])),
+                    ("Closeup | World Normals", decode_png(cu_urls["normals"])),
+                ],
+                out_dir / "lod_closeup_comparison.png",
+                cols=3,
+            )
+        trans_urls = page.evaluate(
+            CAPTURE_DIAG_AT_FRAME_JS,
+            {
+                "pathName": "disocclusion",
+                "rep": "lod-2band",
+                "targetFrame": args.frames // 2,
+                "dt": dt,
+                "seed": args.seed,
+                "width": args.width,
+                "height": args.height,
+                "modes": [0, 1, 2, 3],
+            },
+        )
+        make_sheet(
+            [
+                ("Transition Beauty (disocc)", decode_png(trans_urls["0"])),
+                ("Transition Silhouette/Cov", decode_png(trans_urls["1"])),
+                ("Transition World Normals", decode_png(trans_urls["2"])),
+                ("Transition LOD Band/Rep ID", decode_png(trans_urls["3"])),
+            ],
+            out_dir / "lod_transition_zone.png",
+            cols=2,
+        )
 
         # Save hero diagnostic 6-panel sheet for lod-2band on strafe mid-frame
         diag_urls = page.evaluate(
@@ -390,7 +478,7 @@ def main() -> int:
         }
         make_sheet(
             [(diag_names[int(m)], decode_png(u)) for m, u in diag_urls.items()],
-            OUT_DIR / "lod_2band_strafe_diagnostics.png",
+            out_dir / "lod_2band_strafe_diagnostics.png",
             cols=3,
         )
 
@@ -426,12 +514,12 @@ def main() -> int:
                     (f"{r} Silhouette", sil_im),
                     (f"{r} Shimmer (tree={item['shimmerMutTree']:.4f})", shim_im),
                 ],
-                OUT_DIR / f"worst_{rank}_{p}_{r}_f{f}.png",
+                out_dir / f"worst_{rank}_{p}_{r}_f{f}.png",
                 cols=2,
             )
             worst_panels.append((f"#{rank} {p}/{r} f={f} sil={item['silhouetteDisagreement']:.3f} shim={item['shimmerMutTree']:.4f}", cand_im))
 
-        make_sheet(worst_panels, OUT_DIR / "worst5_overview.png", cols=2)
+        make_sheet(worst_panels, out_dir / "worst5_overview.png", cols=2)
         browser.close()
 
     assert not page_errors, f"Page errors: {page_errors}"
@@ -442,11 +530,12 @@ def main() -> int:
         "resolution": [args.width, args.height],
         "seed": args.seed,
         "framesPerRun": args.frames,
+        "closeUpHookAvailable": closeup_hook,
         "determinismMaxDiff": det_diff,
         "summary": summary_rows,
         "worst5": worst5,
     }
-    (OUT_DIR / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 
     # Acceptance assertions: parallax-impostors and lod-2band must beat upright-cards on silhouette & beauty error vs all-mesh,

@@ -14,7 +14,7 @@ const float REP_CARD     = 4.0;
 // Atlas parameters (must match atlas-baker.js)
 const int   ATLAS_GRID = 8;
 const int   ATLAS_TILE = 128;
-const float IMPOSTOR_SHELL = 0.10;
+const float IMPOSTOR_SHELL = 0.15;
 
 // Low golden afternoon sun shining obliquely across the ridge (back-side rim illumination)
 vec3 forestSunDir() {
@@ -72,25 +72,25 @@ vec3 tonemapAgX(vec3 c) {
 
 vec3 forestSky(vec3 rd, vec3 sunDir, bool includeDisk) {
     float y = clamp(rd.y, -0.25, 1.0);
-    vec3 zenith  = vec3(0.11, 0.24, 0.56);
-    vec3 midSky  = vec3(0.36, 0.53, 0.78);
-    vec3 horizon = vec3(0.95, 0.68, 0.42);
-    vec3 col = mix(horizon, midSky, smoothstep(-0.02, 0.24, y));
-    col = mix(col, zenith, smoothstep(0.18, 0.75, y));
+    vec3 zenith  = vec3(0.08, 0.21, 0.54);
+    vec3 midSky  = vec3(0.28, 0.46, 0.74);
+    vec3 horizon = vec3(1.05, 0.68, 0.34);
+    vec3 col = mix(horizon, midSky, smoothstep(-0.02, 0.22, y));
+    col = mix(col, zenith, smoothstep(0.16, 0.72, y));
     float mu = max(dot(rd, sunDir), 0.0);
-    col += vec3(1.15, 0.68, 0.30) * (0.28 * pow(mu, 5.0) + 0.85 * pow(mu, 36.0) + 2.8 * pow(mu, 240.0));
+    col += vec3(1.30, 0.74, 0.28) * (0.34 * pow(mu, 4.0) + 1.15 * pow(mu, 28.0) + 3.2 * pow(mu, 200.0));
     if (includeDisk) {
         float ang = acos(clamp(dot(rd, sunDir), -1.0, 1.0));
         float disk = 1.0 - smoothstep(0.018, 0.026, ang);
-        col += vec3(14.0, 9.5, 4.5) * disk;
+        col += vec3(15.0, 10.0, 4.8) * disk;
     }
     return col;
 }
 
 vec3 applyAerialFog(vec3 col, vec3 rd, float dist, vec3 sunDir) {
-    float fog = 1.0 - exp(-max(dist - 8.0, 0.0) * 0.0082);
+    float fog = 1.0 - exp(-max(dist - 18.0, 0.0) * 0.0058);
     vec3 fogCol = forestSky(normalize(vec3(rd.x, max(rd.y, 0.02), rd.z)), sunDir, false);
-    return mix(col, fogCol, clamp(fog, 0.0, 0.92));
+    return mix(col, fogCol, clamp(fog, 0.0, 0.88));
 }
 
 // Root-anchored macro wind bend in canonical tree space (height y in [0, 1]).
@@ -144,29 +144,29 @@ void cellOrthoBasis(vec3 viewDir, out vec3 right, out vec3 up) {
 vec3 shadeForestSurface(vec3 worldPos, vec3 n, vec3 camPos, vec3 albedo, float ao, float matId, float thickness) {
     vec3 sunDir = forestSunDir();
     vec3 v = normalize(camPos - worldPos);
-    vec3 sunCol = vec3(3.6, 2.25, 1.08);
-    vec3 skyFill = vec3(0.24, 0.36, 0.58);
-    vec3 groundBounce = vec3(0.09, 0.10, 0.06);
+    vec3 sunCol = vec3(3.8, 2.35, 1.05);
+    vec3 skyFill = vec3(0.20, 0.34, 0.58);
+    vec3 groundBounce = vec3(0.06, 0.07, 0.04);
 
-    float wrap = matId > 0.5 ? 0.32 : 0.08;
+    float wrap = matId > 0.5 ? 0.30 : 0.08;
     float sunDiff = max((dot(n, sunDir) + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0);
-    float shadowApprox = mix(0.28, 1.0, ao);
+    float shadowApprox = mix(0.14, 1.0, ao * ao);
     vec3 direct = albedo * sunCol * sunDiff * shadowApprox;
 
-    // Translucent backlit foliage glow
+    // Translucent golden backlit foliage glow strongest on thin outer shoots
     float trans = 0.0;
     if (matId > 0.5) {
-        vec3 h = normalize(sunDir + n * 0.35);
-        trans = pow(clamp(dot(v, -h), 0.0, 1.0), 3.0) * (1.0 - thickness) * (0.45 + 0.55 * ao);
+        vec3 h = normalize(sunDir + n * 0.32);
+        trans = pow(clamp(dot(v, -h), 0.0, 1.0), 2.4) * (1.0 - thickness) * (0.28 + 0.72 * ao);
     }
-    vec3 backGlow = albedo * vec3(1.45, 1.15, 0.42) * sunCol * trans * 0.72;
+    vec3 backGlow = albedo * vec3(1.85, 1.32, 0.36) * sunCol * trans * 0.92;
 
-    // Hemisphere ambient + subtle foliage rim sheen
+    // Hemisphere ambient + crisp golden silhouette rim sheen
     vec3 hemi = mix(groundBounce, skyFill, 0.5 + 0.5 * n.y);
-    vec3 ambient = albedo * hemi * (0.38 + 0.62 * ao);
-    float rim = pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 3.5);
-    float backAlign = clamp(0.35 + 0.65 * dot(-v, sunDir), 0.0, 1.0);
-    vec3 sheen = vec3(0.05) * sunCol * rim * backAlign * ao * (matId > 0.5 ? 0.55 : 0.25);
+    vec3 ambient = albedo * hemi * (0.24 + 0.76 * ao);
+    float rim = pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 3.0);
+    float backAlign = clamp(0.30 + 0.70 * dot(-v, sunDir), 0.0, 1.0);
+    vec3 sheen = vec3(0.065) * sunCol * rim * backAlign * ao * (matId > 0.5 ? 0.65 : 0.22);
 
     vec3 lit = direct + backGlow + ambient + sheen;
     float dist = length(worldPos - camPos);

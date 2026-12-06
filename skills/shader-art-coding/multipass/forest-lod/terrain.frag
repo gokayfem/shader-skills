@@ -32,13 +32,13 @@ void main() {
     float microN = valueNoise2(vWorldPos.xz * 5.2) * 0.65 + valueNoise2(vWorldPos.xz * 17.5) * 0.35;
     float slope = 1.0 - clamp(n.y, 0.0, 1.0);
     // Upland heather, moss, grass tufts, and slate-rock outcrops on steeper slopes
-    vec3 turf    = vec3(0.048, 0.076, 0.024);
-    vec3 heather = vec3(0.098, 0.068, 0.032);
-    vec3 peat    = vec3(0.042, 0.034, 0.022);
-    vec3 slate   = vec3(0.082, 0.078, 0.074);
+    vec3 turf    = vec3(0.036, 0.072, 0.020);
+    vec3 heather = vec3(0.092, 0.056, 0.026);
+    vec3 peat    = vec3(0.032, 0.026, 0.018);
+    vec3 slate   = vec3(0.078, 0.075, 0.072);
     vec3 albedo = mix(turf, heather, smoothstep(0.32, 0.72, macroN));
-    albedo = mix(albedo, peat, smoothstep(0.55, 0.88, microN) * 0.45);
-    albedo *= 0.72 + 0.56 * microN;
+    albedo = mix(albedo, peat, smoothstep(0.55, 0.88, microN) * 0.48);
+    albedo *= 0.68 + 0.62 * microN;
     albedo = mix(albedo, slate * (0.75 + 0.5 * microN), smoothstep(0.07, 0.22, slope));
 
     // Subtle micro-normal relief for grass/peat grain

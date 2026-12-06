@@ -1,5 +1,5 @@
-// Deterministic seeded 3D procedural tree mesh builder (trunk, articulated boughs, needle foliage clusters).
-// Canonical tree sits with root at (0, 0, 0), crown top near y = 1.0, and radial extent within [-0.48, 0.48].
+// Deterministic seeded 3D procedural conifer tree mesh builder.
+// Canonical tree sits with root at (0, 0, 0), crown top near y = 1.0, radial extent within [-0.48, 0.48].
 (function (ns) {
     function mulberry32(seed) {
         let a = (seed >>> 0) || 1;
@@ -81,11 +81,11 @@
                     const ca = Math.cos(ang), sa = Math.sin(ang);
                     const radial = addVec3(scaleVec3(right, ca), scaleVec3(up, sa));
                     const pos = addVec3(p, scaleVec3(radial, r));
-                    const ao = Math.min(1, aoBase + 0.35 * t);
-                    const shadeJitter = 0.88 + 0.22 * rng();
+                    const ao = Math.min(1.0, aoBase + 0.38 * t);
+                    const shadeJitter = 0.88 + 0.24 * rng();
                     const col = scaleVec3(albedoBase, shadeJitter);
                     const w = windFn(pos, t);
-                    pushVert(pos, radial, col, matId, w, ao, 0.95);
+                    pushVert(pos, radial, col, matId, w, ao, 0.92);
                 }
             }
             for (let i = 0; i < spine.length - 1; i++) {
@@ -101,7 +101,7 @@
             const tipTangent = normVec3(subVec3(tipCenter, spine[spine.length - 2]));
             const tipIdx = pushVert(
                 tipCenter, tipTangent, albedoBase, matId, windFn(tipCenter, 1.0),
-                Math.min(1, aoBase + 0.35), 0.9
+                Math.min(1.0, aoBase + 0.38), 0.9
             );
             const lastRing = ringStarts[ringStarts.length - 1];
             for (let s = 0; s < sides; s++) {
@@ -109,7 +109,7 @@
             }
         }
 
-        // 1. Trunk with root flare and slight organic crook
+        // 1. Trunk with root flare and natural organic taper
         const trunkSegs = 12;
         const trunkSpine = [];
         const trunkRadii = [];
@@ -117,19 +117,19 @@
         const crookZ = (rng() - 0.5) * 0.032;
         for (let i = 0; i <= trunkSegs; i++) {
             const t = i / trunkSegs;
-            const y = t * 0.96;
-            const x = crookX * Math.sin(t * Math.PI * 1.15) + 0.008 * Math.sin(t * 7.0 + treeSeed);
-            const z = crookZ * Math.sin(t * Math.PI * 1.15) + 0.008 * Math.cos(t * 6.0 + treeSeed);
+            const y = t * 0.97;
+            const x = crookX * Math.sin(t * Math.PI * 1.15) + 0.007 * Math.sin(t * 7.0 + treeSeed);
+            const z = crookZ * Math.sin(t * Math.PI * 1.15) + 0.007 * Math.cos(t * 6.0 + treeSeed);
             trunkSpine.push([x, y, z]);
-            const flare = i === 0 ? 1.45 : i === 1 ? 1.12 : 1.0;
-            const r = (0.044 * Math.pow(1.0 - 0.84 * t, 0.85) + 0.005) * flare;
+            const flare = i === 0 ? 1.55 : i === 1 ? 1.16 : 1.0;
+            const r = (0.042 * Math.pow(1.0 - 0.85 * t, 0.85) + 0.0045) * flare;
             trunkRadii.push(r);
         }
-        const barkAlbedo = [0.056, 0.036, 0.022];
-        pushTube(trunkSpine, trunkRadii, 8, barkAlbedo, 0.45, 0.0, (p) => Math.pow(Math.max(0, p[1]), 1.45));
+        const barkAlbedo = [0.088, 0.056, 0.034];
+        pushTube(trunkSpine, trunkRadii, 8, barkAlbedo, 0.50, 0.0, (p) => Math.pow(Math.max(0, p[1]), 1.45));
 
         function trunkAt(yTarget) {
-            const u = Math.max(0, Math.min(1, yTarget / 0.96)) * trunkSegs;
+            const u = Math.max(0, Math.min(1, yTarget / 0.97)) * trunkSegs;
             const i0 = Math.min(trunkSegs - 1, Math.floor(u));
             const f = u - i0;
             const p0 = trunkSpine[i0], p1 = trunkSpine[i0 + 1];
@@ -140,95 +140,100 @@
             ];
         }
 
-        function addFoliageCluster(center, dir, radius, crownFrac, radialFrac) {
+        // Slender layered pine-needle shoot fan (replaces coarse diamond paddles and avoids intersecting bough centers)
+        function addNeedleSpray(anchor, dir, shootLen, shootWidth, crownFrac, radialFrac) {
             const { right, up, fwd } = basisFromDir(dir);
-            const outward = normVec3([center[0], (crownFrac - 0.35) * 0.45 + 0.25, center[2]]);
-            const ao = Math.min(1.0, 0.28 + 0.54 * radialFrac + 0.22 * crownFrac);
-            const thickness = 0.20 + 0.24 * (1.0 - radialFrac);
+            const outward = normVec3([anchor[0], (crownFrac - 0.30) * 0.55 + 0.35, anchor[2]]);
+            const ao = Math.min(1.0, 0.24 + 0.58 * radialFrac + 0.22 * crownFrac);
+            const thickness = 0.16 + 0.22 * (1.0 - radialFrac);
             const hueVar = (rng() - 0.5) * 0.014;
-            const tipGlow = 0.58 + 0.62 * radialFrac;
+            const tipGlow = 0.60 + 0.65 * radialFrac;
             const albedo = [
-                Math.max(0.015, (0.036 + hueVar) * tipGlow),
-                Math.max(0.030, (0.090 + 0.024 * crownFrac) * tipGlow),
-                Math.max(0.012, (0.024 - hueVar * 0.5) * tipGlow)
+                Math.max(0.016, (0.036 + hueVar) * tipGlow),
+                Math.max(0.032, (0.095 + 0.026 * crownFrac) * tipGlow),
+                Math.max(0.012, (0.022 - hueVar * 0.5) * tipGlow)
             ];
-            const windW = Math.min(1.35, Math.pow(Math.max(0, center[1]), 1.45) * (0.88 + 0.25 * radialFrac));
+            const windW = Math.min(1.35, Math.pow(Math.max(0, anchor[1]), 1.45) * (0.88 + 0.25 * radialFrac));
 
-            const planes = [
-                [right, up],
-                [normVec3(addVec3(scaleVec3(right, 0.6), scaleVec3(fwd, 0.8))), up],
-                [right, normVec3(addVec3(scaleVec3(up, 0.65), scaleVec3(fwd, 0.76)))]
-            ];
-            for (let pIdx = 0; pIdx < planes.length; pIdx++) {
-                const ax = scaleVec3(planes[pIdx][0], radius);
-                const ay = scaleVec3(planes[pIdx][1], radius);
-                const az = scaleVec3(fwd, radius * 0.25);
-                // Tapered diamond-feather needle spray: narrow stem base, wide mid-fan, pointed sunlit tip
-                const pts = [
-                    addVec3(center, scaleVec3(ay, -0.58)),                                     // 0: stem base
-                    addVec3(center, addVec3(scaleVec3(ax,  0.92), scaleVec3(ay, -0.05))),      // 1: right wing
-                    addVec3(center, addVec3(scaleVec3(ay,  0.98), scaleVec3(az,  0.45))),      // 2: pointed tip
-                    addVec3(center, addVec3(scaleVec3(ax, -0.92), scaleVec3(ay, -0.05))),      // 3: left wing
-                    addVec3(center, addVec3(scaleVec3(ay,  0.22), scaleVec3(az, -0.18)))       // 4: mid rib
-                ];
-                const ptAo = [ao * 0.65, ao * 0.96, Math.min(1.0, ao * 1.12), ao * 0.96, ao * 0.85];
-                const ptAlb = [
-                    scaleVec3(albedo, 0.72),
-                    scaleVec3(albedo, 1.02),
-                    scaleVec3(albedo, 1.24),
-                    scaleVec3(albedo, 1.02),
-                    scaleVec3(albedo, 0.90)
-                ];
-                const n0 = normVec3(addVec3(scaleVec3(outward, 0.75), scaleVec3(planes[pIdx][1], 0.25)));
-                const base = verts.length / 13;
-                for (let c = 0; c < 5; c++) {
-                    const cornerOut = normVec3(addVec3(n0, scaleVec3(subVec3(pts[c], center), 1.3)));
-                    pushVert(pts[c], cornerOut, ptAlb[c], 1.0, windW, ptAo[c], thickness);
-                }
-                pushTri(base + 0, base + 1, base + 4);
-                pushTri(base + 1, base + 2, base + 4);
-                pushTri(base + 2, base + 3, base + 4);
-                pushTri(base + 3, base + 0, base + 4);
+            // 5 radiating tapered needle shoots fanned in 3D around the twig direction for fuller conifer boughs
+            const shootAngles = [-0.72, -0.34, 0.02, 0.38, 0.75];
+            const shootPitches = [0.10, 0.32, 0.18, -0.05, 0.14];
+            const shootRolls = [-0.48, 0.22, -0.10, 0.28, -0.44];
+            for (let k = 0; k < shootAngles.length; k++) {
+                const sa = Math.sin(shootAngles[k]), ca = Math.cos(shootAngles[k]);
+                const sp = shootPitches[k];
+                const shootDir = normVec3(addVec3(
+                    addVec3(scaleVec3(fwd, ca), scaleVec3(right, sa)),
+                    scaleVec3(up, sp)
+                ));
+                const sBasis = basisFromDir(shootDir);
+                const cr = Math.cos(shootRolls[k]), sr = Math.sin(shootRolls[k]);
+                const sRight = addVec3(scaleVec3(sBasis.right, cr), scaleVec3(sBasis.up, sr));
+                const sUp = addVec3(scaleVec3(sBasis.up, cr), scaleVec3(sBasis.right, -sr));
+
+                const start = addVec3(anchor, addVec3(scaleVec3(sUp, 0.008), scaleVec3(shootDir, 0.007)));
+                const len = shootLen * (k >= 1 && k <= 3 ? 1.18 : 0.96);
+                const w = shootWidth * (k >= 1 && k <= 3 ? 1.18 : 1.02);
+
+                const pBase = start;
+                const pMidL = addVec3(start, addVec3(scaleVec3(shootDir, len * 0.42), addVec3(scaleVec3(sRight, -w), scaleVec3(sUp, 0.004))));
+                const pMidR = addVec3(start, addVec3(scaleVec3(shootDir, len * 0.42), addVec3(scaleVec3(sRight,  w), scaleVec3(sUp, 0.004))));
+                const pTip  = addVec3(start, addVec3(scaleVec3(shootDir, len), scaleVec3(sUp, 0.009)));
+
+                const nBase = normVec3(addVec3(scaleVec3(outward, 0.80), scaleVec3(sUp, 0.30)));
+                const nL    = normVec3(addVec3(outward, addVec3(scaleVec3(sRight, -0.35), scaleVec3(sUp, 0.35))));
+                const nR    = normVec3(addVec3(outward, addVec3(scaleVec3(sRight,  0.35), scaleVec3(sUp, 0.35))));
+                const nTip  = normVec3(addVec3(outward, scaleVec3(shootDir, 0.45)));
+
+                const baseIdx = verts.length / 13;
+                pushVert(pBase, nBase, scaleVec3(albedo, 0.78), 1.0, windW, ao * 0.82, thickness);
+                pushVert(pMidR, nR,    scaleVec3(albedo, 1.04), 1.0, windW, ao * 0.98, thickness);
+                pushVert(pTip,  nTip,  scaleVec3(albedo, 1.26), 1.0, windW, Math.min(1.0, ao * 1.12), thickness * 0.85);
+                pushVert(pMidL, nL,    scaleVec3(albedo, 1.04), 1.0, windW, ao * 0.98, thickness);
+
+                pushTri(baseIdx + 0, baseIdx + 1, baseIdx + 2);
+                pushTri(baseIdx + 0, baseIdx + 2, baseIdx + 3);
             }
         }
 
-        // 2. Articulated whorled boughs with clear sky-gap spacing between lower tiers
+        // 2. Articulated whorled primary boughs + forked secondary twigs with clear sky gaps
         const tiers = 7;
         let azBase = rng() * Math.PI * 2;
         for (let tIdx = 0; tIdx < tiers; tIdx++) {
             const crownFrac = tIdx / (tiers - 1);
-            const yBase = 0.20 + 0.66 * crownFrac;
+            const yBase = 0.22 + 0.66 * crownFrac;
             const origin = trunkAt(yBase);
             const boughCount = tIdx < 2 ? 4 : tIdx < 5 ? 5 : 4;
             const maxLen = (0.37 - 0.24 * Math.pow(crownFrac, 1.15)) * (0.9 + 0.2 * rng());
-            azBase += 0.68 + 0.4 * rng();
+            azBase += 0.72 + 0.38 * rng();
 
             for (let b = 0; b < boughCount; b++) {
                 const az = azBase + (b / boughCount) * Math.PI * 2 + (rng() - 0.5) * 0.35;
                 const ca = Math.cos(az), sa = Math.sin(az);
                 const len = maxLen * (0.82 + 0.32 * rng());
-                const droop = -0.055 * (1.0 - crownFrac) + 0.035 * crownFrac;
+                const droop = -0.055 * (1.0 - crownFrac) + 0.032 * crownFrac;
                 const segs = 4;
                 const spine = [];
                 const radii = [];
                 for (let s = 0; s <= segs; s++) {
                     const f = s / segs;
                     const rOut = len * f;
-                    const yOff = droop * Math.sin(f * Math.PI) + 0.045 * Math.pow(f, 2.2);
+                    const yOff = droop * Math.sin(f * Math.PI) + 0.044 * Math.pow(f, 2.2);
                     const swirl = (rng() - 0.5) * 0.012 * f;
                     spine.push([
                         origin[0] + ca * rOut - sa * swirl,
                         origin[1] + yOff,
                         origin[2] + sa * rOut + ca * swirl
                     ]);
-                    radii.push(0.014 * (1.0 - 0.65 * crownFrac) * (1.0 - 0.72 * f) + 0.0025);
+                    radii.push(0.0125 * (1.0 - 0.65 * crownFrac) * (1.0 - 0.78 * f) + 0.0018);
                 }
-                pushTube(spine, radii, 5, barkAlbedo, 0.35 + 0.2 * crownFrac, 0.0, (p, f) =>
+                pushTube(spine, radii, 5, barkAlbedo, 0.42 + 0.2 * crownFrac, 0.0, (p, f) =>
                     Math.pow(Math.max(0, p[1]), 1.45) * (0.9 + 0.2 * f)
                 );
 
-                for (let k = 1; k <= 4; k++) {
-                    const kf = 0.28 + 0.72 * (k / 4);
+                // Needle sprays along the outer 65% of the bough + forked secondary lateral twigs
+                for (let k = 1; k <= 3; k++) {
+                    const kf = 0.38 + 0.62 * (k / 3);
                     const si = Math.min(segs - 1, Math.floor(kf * segs));
                     const sf = kf * segs - si;
                     const p = [
@@ -237,31 +242,41 @@
                         spine[si][2] + (spine[si + 1][2] - spine[si][2]) * sf
                     ];
                     const tangent = normVec3(subVec3(spine[si + 1], spine[si]));
-                    const clusterRadius = (0.068 - 0.022 * crownFrac) * (1.05 - 0.25 * kf);
-                    addFoliageCluster(p, tangent, clusterRadius, crownFrac, kf);
-                    if (k >= 2 && k <= 3) {
-                        const sideSign = (k % 2 === 0 ? 1 : -1);
-                        const latPos = [
-                            p[0] + (-sa * sideSign) * clusterRadius * 0.85,
-                            p[1] + 0.01 * rng(),
-                            p[2] + (ca * sideSign) * clusterRadius * 0.85
-                        ];
-                        const latDir = normVec3([tangent[0] - sa * sideSign * 0.6, tangent[1] + 0.25, tangent[2] + ca * sideSign * 0.6]);
-                        addFoliageCluster(latPos, latDir, clusterRadius * 0.82, crownFrac, kf * 0.95);
+                    const sLen = (0.082 - 0.022 * crownFrac) * (1.06 - 0.18 * kf);
+                    const sWidth = sLen * 0.38;
+                    addNeedleSpray(p, tangent, sLen, sWidth, crownFrac, kf);
+
+                    if (k <= 2) {
+                        const sideSign = (k % 2 === 1 ? 1 : -1);
+                        const latDir = normVec3([
+                            tangent[0] - sa * sideSign * 0.68,
+                            tangent[1] + 0.16,
+                            tangent[2] + ca * sideSign * 0.68
+                        ]);
+                        const latLen = len * (0.34 - 0.08 * crownFrac);
+                        const latMid = addVec3(p, scaleVec3(latDir, latLen * 0.5));
+                        const latEnd = addVec3(p, scaleVec3(latDir, latLen));
+                        pushTube([p, latMid, latEnd], [radii[si] * 0.72, radii[si] * 0.48, 0.0015], 4,
+                            barkAlbedo, 0.46 + 0.2 * crownFrac, 0.0, (pt) => Math.pow(Math.max(0, pt[1]), 1.45)
+                        );
+                        addNeedleSpray(latMid, latDir, sLen * 0.72, sWidth * 0.78, crownFrac, kf);
+                        addNeedleSpray(latEnd, latDir, sLen * 0.90, sWidth * 0.92, crownFrac, Math.min(1.0, kf + 0.15));
                     }
                 }
             }
         }
 
-        // 3. Crown spire clusters
-        for (let s = 0; s < 5; s++) {
-            const f = s / 4;
+        // 3. Crown spire needle sprays
+        for (let s = 0; s < 6; s++) {
+            const f = s / 5;
             const y = 0.86 + 0.12 * f;
-            const p = trunkAt(Math.min(0.95, y));
-            const ang = s * 2.39996 + rng() * 0.5;
-            const off = 0.038 * (1.0 - 0.7 * f);
+            const p = trunkAt(Math.min(0.96, y));
+            const ang = s * 2.39996 + rng() * 0.4;
+            const off = 0.032 * (1.0 - 0.72 * f);
             const pos = [p[0] + Math.cos(ang) * off, y, p[2] + Math.sin(ang) * off];
-            addFoliageCluster(pos, [Math.cos(ang) * 0.3, 0.95, Math.sin(ang) * 0.3], 0.056 * (1.0 - 0.45 * f), 1.0, 0.9);
+            const dir = [Math.cos(ang) * 0.38, 0.92, Math.sin(ang) * 0.38];
+            const sLen = 0.060 * (1.0 - 0.42 * f);
+            addNeedleSpray(pos, dir, sLen, sLen * 0.34, 1.0, 0.94);
         }
 
         const pad = 0.015;
@@ -278,7 +293,16 @@
             0.5 * (bmax[1] - bmin[1]),
             0.5 * (bmax[2] - bmin[2])
         ];
-        const boundingRadius = Math.hypot(halfExtents[0], halfExtents[1], halfExtents[2]);
+        // Tight bounding sphere around actual mesh vertices maximizes effective atlas texel density
+        let maxR2 = 0.0;
+        for (let i = 0; i < verts.length; i += 13) {
+            const dx = verts[i] - center[0];
+            const dy = verts[i + 1] - center[1];
+            const dz = verts[i + 2] - center[2];
+            const r2 = dx * dx + dy * dy + dz * dz;
+            if (r2 > maxR2) maxR2 = r2;
+        }
+        const boundingRadius = Math.sqrt(maxR2) * 1.04;
 
         return {
             seed: treeSeed,

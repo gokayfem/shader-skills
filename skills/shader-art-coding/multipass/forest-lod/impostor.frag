@@ -75,6 +75,15 @@ void sampleAtlasFiltered(ivec2 cellIdx, vec2 uv, out vec3 albedo, out vec3 norma
     }
 }
 
+bool sampleSliceHit(ivec2 origin, vec2 uv, float rayDepth, out float surfDepth) {
+    // Point-sample depth to avoid interpolating mid-air depth ramps across foreground/background gaps
+    ivec2 px = clamp(ivec2(floor(clamp(uv, vec2(0.0), vec2(1.0)) * float(ATLAS_TILE))), ivec2(0), ivec2(ATLAS_TILE - 1));
+    vec4 dS = texelFetch(uDepthTex, origin + px, 0);
+    if (dS.a <= 0.5) return false;
+    surfDepth = dS.r;
+    return (rayDepth <= surfDepth && rayDepth >= surfDepth - IMPOSTOR_SHELL);
+}
+
 bool marchAtlasCell(ivec2 cellIdx, vec3 ro, vec3 rd, float tStart, float tEnd, vec3 worldBase, float seed,
                     out float hitT, out vec3 hitAlb, out vec3 hitNorm, out float hitAo, out float hitMat, out float hitThick) {
     vec3 cellViewDir = octDecode(vec2(cellIdx) / float(ATLAS_GRID - 1));
@@ -82,11 +91,12 @@ bool marchAtlasCell(ivec2 cellIdx, vec3 ro, vec3 rd, float tStart, float tEnd, v
     cellOrthoBasis(cellViewDir, right, up);
     ivec2 origin = cellIdx * ATLAS_TILE;
 
-    const int STEPS = 40;
+    const int STEPS = 52;
     float dt = (tEnd - tStart) / float(STEPS);
     float prevT = tStart;
     bool found = false;
     float curT = tStart;
+    float dummyD = 0.0;
 
     for (int i = 0; i < STEPS; i++) {
         curT = tStart + (float(i) + 0.5) * dt;
@@ -97,9 +107,7 @@ bool marchAtlasCell(ivec2 cellIdx, vec3 ro, vec3 rd, float tStart, float tEnd, v
         float v = 0.5 * dot(q, up) / uRadius + 0.5;
         float d = dot(q, cellViewDir) / uRadius;
         if (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0) {
-            ivec2 px = clamp(ivec2(floor(vec2(u, v) * float(ATLAS_TILE))), ivec2(0), ivec2(ATLAS_TILE - 1));
-            vec4 dSample = texelFetch(uDepthTex, origin + px, 0);
-            if (dSample.a > 0.5 && d <= dSample.r && d >= dSample.r - IMPOSTOR_SHELL) {
+            if (sampleSliceHit(origin, vec2(u, v), d, dummyD)) {
                 found = true;
                 break;
             }
@@ -121,9 +129,7 @@ bool marchAtlasCell(ivec2 cellIdx, vec3 ro, vec3 rd, float tStart, float tEnd, v
         float d = dot(q, cellViewDir) / uRadius;
         bool inside = false;
         if (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0) {
-            ivec2 px = clamp(ivec2(floor(vec2(u, v) * float(ATLAS_TILE))), ivec2(0), ivec2(ATLAS_TILE - 1));
-            vec4 dSample = texelFetch(uDepthTex, origin + px, 0);
-            inside = (dSample.a > 0.5 && d <= dSample.r && d >= dSample.r - IMPOSTOR_SHELL);
+            inside = sampleSliceHit(origin, vec2(u, v), d, dummyD);
         }
         if (inside) hi = mid; else lo = mid;
     }

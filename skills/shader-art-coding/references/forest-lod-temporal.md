@@ -33,7 +33,7 @@ bool impostorShellHit(float rayDepthNorm, float atlasDepthNorm, float atlasCov, 
 }
 ```
 
-When the ray crosses into a view's shell (`shellWidth` around `0.10` in normalized radius units), refine the hit with five binary-search steps, perform a coverage-weighted `2 × 2` filter for albedo and normal within the tile, and write `gl_FragDepth` from the reconstructed world hit so impostors intersect terrain slopes and adjacent 3D meshes accurately.
+When the ray crosses into a view's shell (`shellWidth` around `0.15` in normalized radius units), refine the hit with five binary-search steps, perform a coverage-weighted `2 × 2` filter for albedo and normal within the tile, and write `gl_FragDepth` from the reconstructed world hit so impostors intersect terrain slopes and adjacent 3D meshes accurately.
 
 By contrast, an `upright-cards` baseline rotates a single front slice around Y to face the camera without depth offset or view blending, exposing silhouette error and luminance shimmer under vertical or lateral camera motion.
 
