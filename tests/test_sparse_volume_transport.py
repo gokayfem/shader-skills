@@ -220,7 +220,7 @@ def _median(vals: list[float]) -> float:
     return s[m] if len(s) % 2 == 1 else 0.5 * (s[m - 1] + s[m])
 
 
-def run_acceptance_suite() -> dict:
+def run_acceptance_suite(reference: Path = GLSL_STUDIES_SHADER) -> dict:
     if not HAS_PLAYWRIGHT:
         raise RuntimeError("Playwright is required to run GPU WebGL2 acceptance tests")
 
@@ -678,9 +678,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {{
         # ------------------------------------------------------------------
         # 5. Cross-check host discretized variant vs glsl-studies analytic/optical-depth ref
         # ------------------------------------------------------------------
-        cross_check = {"glslStudiesFound": GLSL_STUDIES_SHADER.exists()}
-        if GLSL_STUDIES_SHADER.exists():
-            gs_src = GLSL_STUDIES_SHADER.read_text(encoding="utf-8")
+        cross_check = {"glslStudiesFound": reference.is_file()}
+        if reference.is_file():
+            gs_src = reference.read_text(encoding="utf-8")
             # Extract glsl-studies density functions up to fogDensity() so we run the exact standalone code
             m_density = re.search(
                 r"(const float PI\s*=.*?float fogDensity\(vec3 p, float ang\)\s*\{.*?\n\})",
@@ -846,18 +846,22 @@ class SparseVolumeTransportWebGLTests(unittest.TestCase):
 
     def test_cross_check_glsl_studies_reference(self):
         cc = self.report["cross_check"]
-        if cc["glslStudiesFound"]:
-            self.assertLess(cc["analyticParityMeanDiff"], 1e-5, cc)
-            self.assertLess(cc["analyticParityMaxDiff"], 1.5e-3, cc)
-            self.assertLess(cc["transmittanceRMSE"], 0.03, cc)
+        if not cc["glslStudiesFound"]:
+            self.skipTest("Optional GLSL Studies reference is unavailable")
+        self.assertLess(cc["analyticParityMeanDiff"], 1e-5, cc)
+        self.assertLess(cc["analyticParityMaxDiff"], 1.5e-3, cc)
+        self.assertLess(cc["transmittanceRMSE"], 0.03, cc)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json-out", type=Path, default=None)
-    args, remaining = ap.parse_known_args()
+    ap.add_argument("--reference", type=Path, help="path to the optional GLSL Studies sparse fog reference")
+    args = ap.parse_args()
+    if args.reference is not None and not args.reference.is_file():
+        ap.error(f"missing reference: {args.reference}")
     if HAS_PLAYWRIGHT:
-        report = run_acceptance_suite()
+        report = run_acceptance_suite(args.reference or GLSL_STUDIES_SHADER)
         text = json.dumps(report, indent=2)
         print(text)
         if args.json_out:

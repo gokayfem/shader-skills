@@ -58,6 +58,12 @@ for arbitrary noise amplitudes or warp strengths. Its primary intersection uses 
 with 320 iterations and ten bisection steps after a crossing. That eliminates the small-gap tracer's horizon
 stalling, but a sufficiently narrow feature can still be missed between coarse samples.
 
+The procedural alpine trace first tests `alpineCeiling`, then evaluates two eroded octaves in `alpineMayHit`.
+The remaining four eroded octaves have total amplitude at most `sqrt(0.5) * 15/32`. The upper estimate also
+allows maximum ridge, broad terrain and grain contributions. Recompute both bounds and the global ceiling
+after changing the height coefficients. The cached pass uses bilinear heights, so it bypasses the local
+procedural test. The GPU harness samples the full surface to catch regressions in the estimate.
+
 For strict intersection guarantees, derive bounds for every composition or use a bracketed/refined heightfield
 tracer with a sampling resolution matched to the smallest feature. For coarse-to-fine traversal, use min/max
 height pyramids or hierarchical bounds. Do not increase displacement amplitude without updating traversal.

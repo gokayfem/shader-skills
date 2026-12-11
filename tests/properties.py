@@ -130,6 +130,54 @@ EXACT_ALLOWANCE = 0.01
 
 # Hand-written properties. Each body is the inside of `int runTest(vec4 a, vec4 b)`; return failure bits.
 PROPERTIES = [
+    ("volumeStep handles empty, thin and dense channels together", """
+        float ds = 0.25 + 3.0 * a.x;
+        vec3 s = vec3(0.0, 1e-8, 2.0), source = b.xyz + 0.1;
+        vec3 L = vec3(0.1), T = vec3(0.8);
+        volumeStep(L, T, s, source, ds);
+        float z = exp(-2.0 * ds);
+        vec3 expected = 0.1 + 0.8 * source * vec3(ds, ds, (1.0 - z) * 0.5);
+        return !(length(L - expected) < 1e-5 && length(T - 0.8 * vec3(1, 1, z)) < 1e-5) ? 1 : 0;""", {}),
+    ("homogeneous transport is invariant under segment subdivision", """
+        vec3 sigma = exp2(20.0 * a.xyz - 14.0);
+        vec3 L = vec3(0), T = vec3(1), halfL = L, halfT = T;
+        float ds = 0.1 + 2.0 * a.w;
+        volumeStep(L, T, sigma, b.xyz, ds);
+        volumeStep(halfL, halfT, sigma, b.xyz, 0.5 * ds);
+        volumeStep(halfL, halfT, sigma, b.xyz, 0.5 * ds);
+        return !(length(L - halfL) < 1e-4 && length(T - halfT) < 1e-5) ? 1 : 0;""", {}),
+    ("height fog agrees in both directions and with uniform fog at zero falloff", """
+        vec3 ro = a.xyz * 5.0;
+        vec3 rd = normalize(b.xyz * 2.0 - 1.0 + 1e-5);
+        float t = a.w * 12.0, d = 0.1 + b.w;
+        float forward = heightFog(ro, rd, t, d, 0.7);
+        float back = heightFog(ro + rd * t, -rd, t, d, 0.7);
+        float uniformFog = heightFog(ro, rd, t, d, 0.0);
+        float grazing = heightFog(vec3(0), vec3(1, 1e-8, 0), t, d, 0.7);
+        return !(abs(forward - back) < 2e-5 && abs(uniformFog - distanceFog(t, d)) < 1e-5
+            && abs(grazing - uniformFog) < 1e-5 && forward >= 0.0 && forward <= 1.0) ? 1 : 0;""", {}),
+    ("parallel box rays on, inside and outside a slab", """
+        vec3 dir = vec3(0, 0, -1), box = vec3(1);
+        float z = 1.5 + 3.0 * a.z;
+        vec2 onFace = iBox(vec3(1, a.y, z), dir, box);
+        vec2 inside = iBox(vec3(0.0), dir, box);
+        vec2 miss = iBox(vec3(-1.01, a.y, z), dir, box);
+        vec2 clip = volumeBoxBounds(vec3(0), dir, -box, box, 0.5);
+        return !(length(onFace - vec2(z-1.0,z+1.0)) < 1e-5 && inside == vec2(-1,1)
+            && miss == vec2(-1) && clip == vec2(0,0.5)) ? 1 : 0;""", {}),
+    ("empty noise spectra have zero amplitude", """
+        vec3 p = a.xyz * 8.0;
+        return !(fbm(p.xy, 0) == 0.0 && fbm(p, 0, 2.02, 0.5) == 0.0 && ridgedFbm(p.xy, 0) == 0.0
+            && turbulence(p, 0) == 0.0 && turbulence(p.xy, 0) == 0.0
+            && billowFbm(p, 0) == 0.0 && billowFbm(p.xy, 0) == 0.0) ? 1 : 0;""", {}),
+    ("volume fBm retains the requested spectrum and fades unresolved bands to zero", """
+        vec3 p = a.xyz * 8.0 - 4.0;
+        float full = fbmVolumeLod(p, 5, 0.0);
+        float coarse = fbmVolumeLod(p, 5, 0.25);
+        float first = gradientNoise(p) / 1.9375;
+        return !(abs(full - fbm(p, 5, 2.02, 0.5)) < 1e-5 && abs(coarse - first) < 1e-5
+            && abs(fbmVolumeLod(p, 5, 0.375) - 0.5 * first) < 1e-5
+            && fbmVolumeLod(p, 5, 0.5) == 0.0 && fbmVolumeLod(p, 0, 0.0) == 0.0) ? 1 : 0;""", {}),
     ("diffuse patch is reciprocal for equal areas, one-sided and bounded", """
         vec3 p=vec3(0), q=vec3(a.xy,0.1+b.x);
         vec3 n=normalize(q);
@@ -140,7 +188,13 @@ PROPERTIES = [
     ("projected detail halves at twice the depth", """
         float z=0.1+12.0*a.x;
         float nearSize=projectedErrorPx(b.y,z,1.6,720.0);
-        return !(abs(nearSize-2.0*projectedErrorPx(b.y,2.0*z,1.6,720.0))<1e-4)?1:0;""", {}),
+        // At 5000 px a single float32 step is already larger than 1e-4 px.
+        // Allow two relative float epsilons for fused vs separately rounded products.
+        float expected=576.0*b.y/z;
+        float tolerance=2.4e-7*max(expected,1.0);
+        float twiceFar=2.0*projectedErrorPx(b.y,2.0*z,1.6,720.0);
+        return !(abs(nearSize-twiceFar)<=tolerance && abs(nearSize-expected)<=tolerance
+                 && projectedErrorPx(-1.0,z,1.6,720.0)==0.0)?1:0;""", {}),
     ("rooted current stays anchored and bounded", """
         float amplitude=b.y, phase=16.0*a.x;
         return !(currentBend(0.0,amplitude,phase)==0.0

@@ -1,10 +1,13 @@
-// Cumulus cloud layer lit by a low sun, raymarched as a participating medium.
-// Shows: coverage-remapped 3D fBm density with a height profile, energy-conserving integration (volumeStep),
-// dual-lobe phase for silver linings, Beer-Powder self-shadowing from a short light march, cheap density for
-// lighting, jittered start (no banding), sky and sun, AgX.
+// Cumulus at golden hour. Trace a finite slab with footprint-filtered density,
+// a short march toward the sun and Beer-Powder lighting above layered ridges.
 // @render time=4.0
-
-#define DEBUG_MODE 0   // 0 final | 4 march cost | 5 density / transmittance | 6 light vs ambient
+// @variant QUALITY=1
+// @variant QUALITY=3
+// @variant DEBUG_MODE=4
+// @variant DEBUG_MODE=5
+// @variant DEBUG_MODE=6
+#define QUALITY 2      // 1 interactive | 2 balanced | 3 still
+#define DEBUG_MODE 0   // 0 final | 4 march cost | 5 opacity / density | 6 direct / ambient
 
 // Library code below is bundled from shader-skills (MIT): https://github.com/gokayfem/shader-skills
 // ---- shader-skills library: common ----
@@ -136,42 +139,43 @@ vec4 gradientNoiseD(vec3 p) {
     return vec4(value, grad);
 }
 const int FBM_MAX_OCTAVES = 12;
-// Fractional Brownian motion over 2D gradient noise. Each octave is rotated to hide lattice alignment. persistence 0.5 is the classic look (H = 1). Lower is smoother, higher is rougher.
-float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
-    const mat2 octaveRotation = mat2(0.8, 0.6, -0.6, 0.8);
-    float sum = 0.0, amp = 1.0, norm = 0.0;
+// Screen-filtered 2D fBm with the same spectrum as fbm(p, octaves). Pass the pixel width in input lattice cells. Each octave fades between 4 and 2 pixels per cell. Unresolved bands contribute their mean (zero).
+float fbmLod(vec2 p, int octaves, float footprint) {
+    int count = clamp(octaves, 0, FBM_MAX_OCTAVES);
+    if (count == 0) return 0.0;
+    float width = max(footprint, 0.0);
+    float sum = 0.0, amplitude = 1.0;
+    const mat2 rotation = mat2(0.8, 0.6, -0.6, 0.8);
     for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
-        if (i >= octaves) break;
-        sum += amp * gradientNoise(p);
-        norm += amp;
-        amp *= persistence;
-        p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
+        if (i >= count || width >= 0.5) break;
+        float keep = 1.0 - smoothstep(0.25, 0.5, width);
+        sum += amplitude * keep * gradientNoise(p);
+        p = 2.01 * (rotation * p) + vec2(17.13, -3.71);
+        amplitude *= 0.5;
+        width *= 2.01;
     }
-    return 1.4 * sum / norm;
+    // Normalize by the requested spectrum so removing detail never boosts the remaining bands.
+    return 1.4 * sum / (2.0 * (1.0 - exp2(-float(count))));
 }
-// 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
-float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
-// fBm over 3D gradient noise.
-float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
-    const mat3 octaveRotation = mat3(0.00, 0.80, 0.60,
-                                     -0.80, 0.36, -0.48,
-                                     -0.60, -0.48, 0.64);
-    float sum = 0.0, amp = 1.0, norm = 0.0;
+// Filtered 3D fBm matching fbm(p, octaves, 2.02, 0.5) at full detail. Supply the larger of the pixel footprint and the step length in lattice cells. Bands fade out at two samples per cell.
+float fbmVolumeLod(vec3 p, int octaves, float footprint) {
+    const mat3 rotation = mat3(0.00, 0.80, 0.60,
+                               -0.80, 0.36, -0.48,
+                               -0.60, -0.48, 0.64);
+    int count = clamp(octaves, 0, FBM_MAX_OCTAVES);
+    if (count == 0) return 0.0;
+    float width = max(footprint, 0.0);
+    float sum = 0.0, amplitude = 1.0;
     for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
-        if (i >= octaves) break;
-        sum += amp * gradientNoise(p);
-        norm += amp;
-        amp *= persistence;
-        p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
+        if (i >= count || width >= 0.5) break;
+        float keep = 1.0 - smoothstep(0.25, 0.5, width);
+        sum += amplitude * keep * gradientNoise(p);
+        p = 2.02 * (rotation * p) + vec3(17.13, -3.71, 5.29);
+        amplitude *= 0.5;
+        width *= 2.02;
     }
-    return sum / norm;
-}
-// Interleaved gradient noise: cheap per-pixel noise whose 3x3 neighborhoods are nearly stratified. Not a hash. pixel must be integer pixel coordinates (floor(fragCoord)). The frame overload animates it for accumulation and TAA.
-float interleavedGradientNoise(vec2 pixel) {
-    return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
-}
-float interleavedGradientNoise(vec2 pixel, int frame) {
-    return interleavedGradientNoise(pixel + 5.588238 * float(frame % 64));
+    // Keep the original normalization even when only the first band is resolved.
+    return sum / (2.0 * (1.0 - exp2(-float(count))));
 }
 
 // ---- shader-skills library: camera ----
@@ -227,26 +231,19 @@ float phaseDualHG(float mu, float gF, float gB, float w) {
 }
 // Beer-Powder lighting term for clouds: 2 e^-d (1 - e^-2d), where d is optical depth toward the sun. Darkens cloud edges that face the light like powdered sugar. Not energy-conserving; use it on the direct term only.
 float beerPowder(float d) { return 2.0 * exp(-d) * (1.0 - exp(-2.0 * d)); }
-// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. Stable for dense media, unlike radiance += T * S * ds.
+// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. At zero extinction the source contributes inScatter * ds.
 void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds) {
-    vec3 stepT = exp(-sigmaT * ds);
-    vec3 integral = (inScatter - inScatter * stepT) / max(sigmaT, vec3(1e-7));
-    radiance += transmittance * integral;
+    vec3 tau = sigmaT * ds;
+    vec3 stepT = exp(-tau);
+    // (1 - exp(-x)) / x loses precision near zero. Use its Taylor limit per channel.
+    vec3 x = min(tau, vec3(0.05));
+    vec3 thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
+    vec3 weight = mix(thin, (1.0 - stepT) / max(tau, vec3(0.05)), step(vec3(0.05), tau));
+    radiance += transmittance * inScatter * (ds * weight);
     transmittance *= stepT;
 }
 
 // ---- shader-skills library: atmosphere ----
-// Cheap analytic sky: horizon-to-zenith gradient, darker ground below the horizon, sun glow lobes. Returns linear radiance (roughly 0-2; the glow can exceed 1 near the sun).
-vec3 simpleSky(vec3 rd, vec3 sunDir) {
-    float y = max(rd.y, 0.0);
-    vec3 zenith = vec3(0.12, 0.28, 0.62);
-    vec3 horizon = vec3(0.62, 0.74, 0.88);
-    vec3 col = mix(horizon, zenith, pow(y, 0.5));
-    col = mix(col, vec3(0.28, 0.26, 0.24), 1.0 - smoothstep(-0.08, 0.0, rd.y));
-    float mu = max(dot(rd, sunDir), 0.0);
-    col += vec3(1.0, 0.75, 0.45) * (0.25 * pow(mu, 8.0) + 0.6 * pow(mu, 64.0) + 2.0 * pow(mu, 512.0));
-    return col;
-}
 // Sun disk with antialiased edge and limb darkening (Neckel 1996). angularRadius in radians (the real sun is 0.00476; art often uses 3-10x). pixelAngle is the angular size of a pixel (about 2 / (iResolution.y * focal)). Returns a 0..1 shape tinted by limb darkening; multiply by a bright sun color (10-50).
 vec3 sunDisk(vec3 rd, vec3 sunDir, float angularRadius, float pixelAngle) {
     float ang = acos(clamp(dot(rd, sunDir), -1.0, 1.0));
@@ -273,25 +270,55 @@ vec3 debugHeat(float t) {
 
 // ---- shader ----
 // ---- art controls ----
-const vec3  SUN_DIR = normalize(vec3(0.6, 0.25, -0.75));
-const vec3  SUN_COLOR = vec3(6.0, 5.2, 4.2);
+const vec3  SUN_DIR = normalize(vec3(0.63, 0.23, -0.80));
+const vec3  SUN_COLOR = vec3(1.6, 0.80, 0.33);
 const float CLOUD_BOTTOM = 1.5;
 const float CLOUD_TOP = 3.2;
-const float COVERAGE = 0.42;       // 0 = clear, 1 = overcast
-const float DENSITY = 9.0;         // extinction scale: higher = darker, more opaque cores
+const float COVERAGE = 0.48;       // 0 = clear, 1 = overcast
+const float DENSITY = 18.0;
 const float WIND = 0.06;
 const float EXPOSURE = 1.0;
 
-// Density in [0, DENSITY]. Use fewer octaves for the light-march samples.
-float cloudDensity(vec3 p, int octaves) {
-    if (COVERAGE <= 0.0) return 0.0;
+#if QUALITY == 1
+const int STEPS = 30;
+const int LIGHT_STEPS = 2;
+const int OCTAVES = 4;
+#elif QUALITY == 3
+const int STEPS = 96;
+const int LIGHT_STEPS = 6;
+const int OCTAVES = 6;
+#else
+const int STEPS = 52;
+const int LIGHT_STEPS = 3;
+const int OCTAVES = 5;
+#endif
+
+float cloudDensity(vec3 p, int octaves, float footprint) {
     float h = (p.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
-    if (h < 0.0 || h > 1.0) return 0.0;
-    float profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.45, 1.0, h));   // flat-ish bottoms, rounded tops
-    vec3 q = p * 0.55 + vec3(iTime * WIND, 0.0, 0.0);
-    float n = 0.5 + 0.5 * fbm(q, octaves, 2.02, 0.5);
-    float d = saturate((n * profile - (1.0 - COVERAGE)) / COVERAGE);
-    return d * DENSITY;
+    float profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.38, 1.0, h));
+    if (profile <= 1.0 - COVERAGE) return 0.0;
+    vec3 q = p * 0.74 + vec3(iTime * WIND, 0.0, 0.0);
+    float n = saturate(0.5 + 0.9 * fbmVolumeLod(q, octaves, footprint * 0.74));
+    return saturate((n * profile - (1.0 - COVERAGE)) / max(COVERAGE, 1e-4)) * DENSITY;
+}
+
+vec3 horizon(vec3 rd, float pixelAngle) {
+    float mu = max(dot(rd, SUN_DIR), 0.0);
+    vec3 sky = mix(vec3(1.2, 0.44, 0.15), vec3(0.028, 0.11, 0.3), smoothstep(0.0, 0.68, rd.y));
+    sky += SUN_COLOR * (0.14 * pow(mu, 8.0) + 0.6 * pow(mu, 96.0) + 2.5 * pow(mu, 750.0));
+    sky += SUN_COLOR * 12.0 * sunDisk(rd, SUN_DIR, 0.027, pixelAngle);
+    if (rd.y < 0.13) {
+        float az = atan(rd.x, -rd.z);
+        for (int i = 0; i < 3; i++) {
+            float layer = float(i);
+            float ridge = 0.005 - 0.055 * layer + 0.11 * fbmLod(vec2(az * 5.0, 2.5 + 7.0 * layer), 7, 5.0 * pixelAngle);
+            vec3 haze = mix(vec3(0.41, 0.21, 0.20), vec3(0.015, 0.023, 0.052), 0.49 * layer);
+            haze *= 0.65 + 0.35 * smoothstep(-0.24, ridge, rd.y);
+            haze += SUN_COLOR * pow(mu, 12.0) * (0.18 - 0.08 * layer);
+            sky = mix(sky, haze, 1.0 - smoothstep(ridge - pixelAngle, ridge + pixelAngle, rd.y));
+        }
+    }
+    return sky;
 }
 
 vec3 render(vec2 fragCoord) {
@@ -299,37 +326,46 @@ vec3 render(vec2 fragCoord) {
     vec3 ro = vec3(0.0, 0.3, 0.0);
     mat3 cam = cameraMatrix(ro, ro + vec3(0.35, 0.32, -1.0), 0.0);
     vec3 rd = cameraRay(cam, uv, 1.6);
-
-    vec3 sky = simpleSky(rd, SUN_DIR) * 1.2;
-    vec3 col = sky + SUN_COLOR * sunDisk(rd, SUN_DIR, 0.03, 2.0 / (iResolution.y * 1.6));
-    if (rd.y <= 0.01) return col;
-
-    // clip the march to the cloud slab
+    float pixelAngle = 2.0 / (iResolution.y * 1.6);
+#if DEBUG_MODE == 0
+    vec3 sky = horizon(rd, pixelAngle);
+#else
+    vec3 sky = vec3(0.0);
+#endif
+    if (rd.y <= 0.0 || COVERAGE <= 0.0 || DENSITY <= 0.0) return sky;
     float t0 = (CLOUD_BOTTOM - ro.y) / rd.y;
     float t1 = min((CLOUD_TOP - ro.y) / rd.y, 30.0);
-    if (t1 <= t0) return col;
-    const int STEPS = 48;
+    if (t1 <= t0 || t0 >= 27.0) return sky;
     float dt = (t1 - t0) / float(STEPS);
-    float t = t0 + dt * interleavedGradientNoise(floor(fragCoord), iFrame);   // jitter hides slicing
-
+    // Keep the sub-step offset fixed in screen space. There is no history pass to resolve animated noise.
+    float t = t0 + dt * mix(0.44, 0.56, hash12(floor(fragCoord)));
     float mu = dot(rd, SUN_DIR);
-    float phase = 4.0 * PI * phaseDualHG(mu, 0.75, -0.25, 0.75);   // artist units: isotropic scattering = 1
+    // Balance detail against aliasing along long, grazing rays. Shade the same
+    // spectrum in both marches, with a coarser footprint for the light.
+    float viewWidth = dt * mix(0.44, 0.75, rd.y);
+    float phase = 4.0 * PI * phaseDualHG(mu, 0.67, -0.25, 0.65);
     vec3 radiance = vec3(0.0), transmittance = vec3(1.0);
     float lightAcc = 0.0, ambientAcc = 0.0;
     int steps = 0;
+    const float lightDt = 1.55 / float(LIGHT_STEPS);
     for (int i = 0; i < STEPS; i++) {
         vec3 p = ro + rd * t;
-        float sigma = cloudDensity(p, 5);
+        // Above the descending profile, even noise at its maximum cannot reach the threshold.
+        float h = (p.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
+        if (smoothstep(0.38, 1.0, h) >= COVERAGE) break;
+        float sigma = cloudDensity(p, OCTAVES, max(viewWidth, t * pixelAngle));
         if (sigma > 0.001) {
-            // short light march toward the sun with the cheap (3-octave) density
             float depth = 0.0;
-            for (int j = 0; j < 5; j++) depth += cloudDensity(p + SUN_DIR * (0.1 + 0.25 * float(j)), 3) * 0.25;
-            float h = (p.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
-            vec3 sunLight = SUN_COLOR * phase * mix(exp(-depth), beerPowder(depth), 0.5 - 0.5 * mu);
-            vec3 ambient = vec3(0.22, 0.28, 0.38) * (0.3 + 0.7 * h);
-            volumeStep(radiance, transmittance, vec3(sigma), sigma * (sunLight + ambient), dt);
-            lightAcc += luminance(sunLight) * transmittance.x;
-            ambientAcc += luminance(ambient) * transmittance.x;
+            for (int j = 0; j < LIGHT_STEPS; j++) {
+                vec3 q = p + SUN_DIR * ((float(j) + 0.5) * lightDt);
+                depth += cloudDensity(q, 3, lightDt * 0.45) * lightDt;
+            }
+            vec3 sunlight = SUN_COLOR * phase * mix(exp(-depth), beerPowder(depth), 0.5 - 0.5 * mu);
+            vec3 ambient = vec3(0.14, 0.17, 0.31) * (0.52 + 0.48 * h);
+            float before = transmittance.x;
+            volumeStep(radiance, transmittance, vec3(sigma), sigma * (sunlight + ambient), dt);
+            lightAcc += luminance(sunlight) * (before - transmittance.x);
+            ambientAcc += luminance(ambient) * (before - transmittance.x);
         }
         steps++;
         if (transmittance.x < 0.01) break;
@@ -339,14 +375,14 @@ vec3 render(vec2 fragCoord) {
 #if DEBUG_MODE == 4
     return debugHeat(float(steps) / float(STEPS));
 #elif DEBUG_MODE == 5
-    return vec3(1.0 - transmittance.x, cloudDensity(ro + rd * (t0 + 0.5 * (t1 - t0)), 5) / DENSITY, 0.0);
+    float middle = cloudDensity(ro + rd * (t0 + 0.5 * (t1 - t0)), OCTAVES, max(viewWidth, 0.5 * (t0 + t1) * pixelAngle));
+    return vec3(1.0 - transmittance.x, middle / max(DENSITY, 1e-4), 0.0);
 #elif DEBUG_MODE == 6
-    return vec3(lightAcc, ambientAcc, 0.0) * 0.1;
+    return vec3(lightAcc, 4.0 * ambientAcc, 0.0);
+#else
+    float fade = exp(-0.045 * t0) * (1.0 - smoothstep(12.0, 27.0, t0));
+    return mix(sky, sky * transmittance + radiance, fade);
 #endif
-
-    // distant clouds fade into the sky
-    float fade = exp(-0.04 * max(t0, 0.0));
-    return mix(col, col * transmittance + radiance, fade);
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {

@@ -155,7 +155,7 @@ float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return 1.4 * sum / norm;
+    return 1.4 * sum / max(norm, 1e-8);
 }
 // 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
 float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
@@ -172,7 +172,7 @@ float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 
 // ---- shader-skills library: relativity ----

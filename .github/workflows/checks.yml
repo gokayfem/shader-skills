@@ -23,7 +23,9 @@ jobs:
       - name: Gallery bundles are up to date
         run: python3 tests/build_gallery.py --check
       - name: Lint, drift and compile every unit
-        run: python3 skills/shader-art-coding/scripts/glsl_tools.py check
+        run: python3 skills/shader-art-coding/scripts/glsl_tools.py check --require-compiler
+      - name: Compile standalone gallery shaders and preset combinations
+        run: python3 skills/shader-art-coding/scripts/glsl_tools.py check --standalone --variants --require-compiler gallery/*.glsl
       - name: Eval suite matches the plugin-eval format
         run: python3 tests/check_evals.py
       - name: Bundler regressions
@@ -45,6 +47,8 @@ jobs:
         run: python tests/run_webgl.py --size 320x180
       - name: Offline viewer and feedback simulation
         run: python tests/check_viewer.py
+      - name: Sparse volume transport invariants
+        run: python tests/test_sparse_volume_transport.py --json-out build/sparse-volume.json
       - name: Compare cached and procedural terrain
         run: python tests/compare_alpine_cache.py --width 240 --height 135 --atlas 1024
       - name: Upload results
@@ -54,5 +58,6 @@ jobs:
           name: webgl-results
           path: |
             build/webgl-results.json
+            build/sparse-volume.json
             build/harness.html
             build/alpine-cache/

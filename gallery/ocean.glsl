@@ -185,7 +185,7 @@ float billowFbm(vec2 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 float billowFbm(vec3 p, int octaves) {
     const mat3 octaveRotation = mat3(0.00, 0.80, 0.60,
@@ -202,7 +202,7 @@ float billowFbm(vec3 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 // Exact distance to Voronoi cell borders, found in two passes: nearest point, then nearest bisector. Returns vec3(borderDistance, vectorToNearestPoint). Unlike F2-F1, the border distance is a true distance, so lines have constant width.
 vec3 voronoiBorder(vec2 p, float jitter) {
@@ -328,11 +328,15 @@ float phaseCornetteShanks(float mu, float g) {
     return 3.0 / (8.0 * PI) * (1.0 - g2) * (1.0 + mu * mu)
          / ((2.0 + g2) * pow(max(1.0 + g2 - 2.0 * g * mu, 1e-6), 1.5));
 }
-// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. Stable for dense media, unlike radiance += T * S * ds.
+// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. At zero extinction the source contributes inScatter * ds.
 void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds) {
-    vec3 stepT = exp(-sigmaT * ds);
-    vec3 integral = (inScatter - inScatter * stepT) / max(sigmaT, vec3(1e-7));
-    radiance += transmittance * integral;
+    vec3 tau = sigmaT * ds;
+    vec3 stepT = exp(-tau);
+    // (1 - exp(-x)) / x loses precision near zero. Use its Taylor limit per channel.
+    vec3 x = min(tau, vec3(0.05));
+    vec3 thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
+    vec3 weight = mix(thin, (1.0 - stepT) / max(tau, vec3(0.05)), step(vec3(0.05), tau));
+    radiance += transmittance * inScatter * (ds * weight);
     transmittance *= stepT;
 }
 

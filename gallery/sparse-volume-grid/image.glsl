@@ -148,7 +148,7 @@ float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return 1.4 * sum / norm;
+    return 1.4 * sum / max(norm, 1e-8);
 }
 // 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
 float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
@@ -165,7 +165,7 @@ float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 // Interleaved gradient noise: cheap per-pixel noise whose 3x3 neighborhoods are nearly stratified. Not a hash. pixel must be integer pixel coordinates (floor(fragCoord)). The frame overload animates it for accumulation and TAA.
 float interleavedGradientNoise(vec2 pixel) {
@@ -202,11 +202,13 @@ float iPlane(vec3 ro, vec3 rd, vec3 n, float h) {
 }
 // Ray vs axis-aligned box centered at the origin with half-extents b (slab method). Returns vec2(tNear, tFar), or vec2(-1) on a miss. Works when the ray starts inside (tNear < 0 < tFar).
 vec2 iBox(vec3 ro, vec3 rd, vec3 b) {
-    vec3 m = 1.0 / rd;
-    vec3 n = m * ro;
-    vec3 k = abs(m) * b;
-    vec3 t1 = -n - k;
-    vec3 t2 = -n + k;
+    // Parallel rays on a face are inside that slab. Avoid 0 * infinity at its boundary.
+    bvec3 parallel = equal(rd, vec3(0.0));
+    if (any(greaterThan(mix(vec3(0.0), abs(ro), parallel), b))) return vec2(-1.0);
+    vec3 inv = 1.0 / mix(rd, vec3(1.0), parallel);
+    vec3 lo = (-b - ro) * inv, hi = (b - ro) * inv;
+    vec3 t1 = mix(min(lo, hi), vec3(-1e30), parallel);
+    vec3 t2 = mix(max(lo, hi), vec3(1e30), parallel);
     float tN = max(max(t1.x, t1.y), t1.z);
     float tF = min(min(t2.x, t2.y), t2.z);
     if (tN > tF || tF < 0.0) return vec2(-1.0);
@@ -262,11 +264,15 @@ float phaseHG(float mu, float g) {
 float phaseDualHG(float mu, float gF, float gB, float w) {
     return mix(phaseHG(mu, gB), phaseHG(mu, gF), w);
 }
-// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. Stable for dense media, unlike radiance += T * S * ds.
+// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media), inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length. Accumulates into radiance and transmittance. At zero extinction the source contributes inScatter * ds.
 void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds) {
-    vec3 stepT = exp(-sigmaT * ds);
-    vec3 integral = (inScatter - inScatter * stepT) / max(sigmaT, vec3(1e-7));
-    radiance += transmittance * integral;
+    vec3 tau = sigmaT * ds;
+    vec3 stepT = exp(-tau);
+    // (1 - exp(-x)) / x loses precision near zero. Use its Taylor limit per channel.
+    vec3 x = min(tau, vec3(0.05));
+    vec3 thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
+    vec3 weight = mix(thin, (1.0 - stepT) / max(tau, vec3(0.05)), step(vec3(0.05), tau));
+    radiance += transmittance * inScatter * (ds * weight);
     transmittance *= stepT;
 }
 // Analytic uniform slab transmission exp(-sigmaT * distance) for scalar extinction sigmaT >= 0. Negative inputs are clamped to zero so homogeneous analytical baselines never exceed 1.

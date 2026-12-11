@@ -196,7 +196,7 @@ float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return 1.4 * sum / norm;
+    return 1.4 * sum / max(norm, 1e-8);
 }
 
 /// 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
@@ -241,7 +241,31 @@ float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
+}
+
+/// Filtered 3D fBm matching fbm(p, octaves, 2.02, 0.5) at full detail. Supply the larger of the
+/// pixel footprint and the step length in lattice cells. Bands fade out at two samples per cell.
+/// @use raymarched clouds, smoke and solid textures at varying distances
+/// @see https://pbr-book.org/3ed-2018/Texture/Noise
+float fbmVolumeLod(vec3 p, int octaves, float footprint) {
+    const mat3 rotation = mat3(0.00, 0.80, 0.60,
+                               -0.80, 0.36, -0.48,
+                               -0.60, -0.48, 0.64);
+    int count = clamp(octaves, 0, FBM_MAX_OCTAVES);
+    if (count == 0) return 0.0;
+    float width = max(footprint, 0.0);
+    float sum = 0.0, amplitude = 1.0;
+    for (int i = 0; i < FBM_MAX_OCTAVES; i++) {
+        if (i >= count || width >= 0.5) break;
+        float keep = 1.0 - smoothstep(0.25, 0.5, width);
+        sum += amplitude * keep * gradientNoise(p);
+        p = 2.02 * (rotation * p) + vec3(17.13, -3.71, 5.29);
+        amplitude *= 0.5;
+        width *= 2.02;
+    }
+    // Keep the original normalization even when only the first band is resolved.
+    return sum / (2.0 * (1.0 - exp2(-float(count))));
 }
 
 /// Terrain fBm where each octave is damped by the accumulated slope, so detail settles in valleys
@@ -281,7 +305,7 @@ float ridgedFbm(vec2 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 
 /// Perlin's turbulence: fBm of |noise|. The absolute value folds every zero crossing into a sharp crease, at every scale.
@@ -298,7 +322,7 @@ float turbulence(vec2 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return 1.4 * sum / norm;   // |2D gradient noise| <= sqrt(2)/2
+    return 1.4 * sum / max(norm, 1e-8);   // |2D gradient noise| <= sqrt(2)/2
 }
 float turbulence(vec3 p, int octaves) {
     const mat3 octaveRotation = mat3(0.00, 0.80, 0.60,
@@ -312,7 +336,7 @@ float turbulence(vec3 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 
 /// Billowy multifractal: |noise| per octave makes puffy rounded lobes split by sharp creases (the inverse of ridgedFbm).
@@ -332,7 +356,7 @@ float billowFbm(vec2 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 float billowFbm(vec3 p, int octaves) {
     const mat3 octaveRotation = mat3(0.00, 0.80, 0.60,
@@ -349,7 +373,7 @@ float billowFbm(vec3 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 
 /// Two-level domain warp f(p + s*r), r = fbm(p + s*q), q = fbm(p). Writes the intermediate warp

@@ -110,15 +110,19 @@ Rules that keep it believable:
 
 ## Volumes
 
-- Integrate with `volumeStep(radiance, transmittance, sigmaT, inScatter, ds)`. It is energy-conserving, so dense
-  media stay stable with 30-60 steps. The naive `radiance += T * S * ds` over-brightens and leaks light.
+- Use `volumeStep(radiance, transmittance, sigmaT, inScatter, ds)` with nonnegative extinction and segment length.
+  Supply the source per unit length, including scattering density exactly once. For constant coefficients the
+  weight is `ds * (1 - exp(-tau)) / tau`, where `tau = sigmaT * ds`. The thin limit is `ds`, even if one color
+  channel has zero extinction. Check that splitting a homogeneous step leaves radiance and transmission unchanged.
+  Accurate integration within a step still requires enough samples to resolve the field.
 - Phase in artist units: multiply `phaseHG` / `phaseDualHG` by 4π so isotropic scattering is 1 and the sun term is
   on the same scale as an ambient color. Without that, the ambient term dominates and clouds look flat.
-- Clouds: density = coverage-remapped fBm times a height profile; light-march 4-6 samples toward the sun with a
-  cheaper (fewer octave) density; `beerPowder` on the direct term; `phaseDualHG(mu, 0.75, -0.25, 0.75)` for silver
-  linings.
-- Jitter the march start per pixel (`interleavedGradientNoise(floor(fragCoord), iFrame)`) to trade slicing bands
-  for fine noise; exit once transmittance drops below 0.01.
+- In `templates/volumetric-clouds.glsl`, compare 30/2, 52/3 and 96/6 view/light step budgets. Mode 4 shows
+  early termination, mode 5 maps opacity to red and midpoint density to green, and mode 6 separates direct
+  and ambient light. With zero coverage or extinction, mode 5 should go black and the final view should show clear sky.
+- A fixed per-pixel jitter avoids shimmer when no history is available. With temporal accumulation, vary
+  the jitter across frames and reject invalid history. For tinted media, terminate only when all three
+  transmission channels are sufficiently small.
 - Sparse heterogeneous volumes: separate homogeneous analytic transmission (`slabTransmittance`) from bounded
   stochastic tracking (`deltaTrackFreeFlight`, `ratioTrackStep`, `deltaTrackAccept`) and deterministic reference
   quadrature (`quadratureStep`). Pack discrete 3D grids into 2D atlases (`atlasCoord3D`, `sampleTrilinearAtlas`)

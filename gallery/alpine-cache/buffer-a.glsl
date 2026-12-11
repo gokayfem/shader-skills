@@ -132,7 +132,7 @@ float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return 1.4 * sum / norm;
+    return 1.4 * sum / max(norm, 1e-8);
 }
 // 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
 float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
@@ -149,7 +149,7 @@ float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 // Terrain fBm where each octave is damped by the accumulated slope, so detail settles in valleys and steep slopes stay smooth. This gives an eroded look without simulation.
 float erodedFbm(vec2 p, int octaves) {
@@ -180,7 +180,7 @@ float ridgedFbm(vec2 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 
 // ---- shader ----

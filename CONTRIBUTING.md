@@ -42,9 +42,15 @@ source .venv/bin/activate
 python3 -m pip install playwright==1.49.1
 python3 -m playwright install chromium
 python3 tests/run_webgl.py --size 320x180
+python3 tests/check_viewer.py
+python3 tests/test_sparse_volume_transport.py
 ```
 
 On Linux, Playwright may also need system dependencies; use `python3 -m playwright install --with-deps chromium`.
+The sparse volume suite accepts `--reference path/to/41_sparse_fog_sun_shaft.glsl` for its optional GLSL Studies comparison.
+To iterate on a shader, add `--template volumetric-clouds` to the harness command. Repeat the option for
+more scenes. Compilation and property tests still run in full. Add `--save-gallery --size 960x540` to update
+only the selected previews at that size. Run the full harness before submitting.
 For shader or template changes, regenerate the library index and gallery as described in [AGENTS.md](AGENTS.md),
 then inspect the rendered images. The paid agent evaluations are optional and run manually; see
 [evals/README.md](evals/README.md).

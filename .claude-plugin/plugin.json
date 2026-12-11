@@ -2,7 +2,7 @@
   "name": "shader-skills",
   "displayName": "Shader Skills",
   "version": "3.0.0",
-  "description": "Build procedural GLSL for Shadertoy and WebGL2 with 21 library modules, 24 single-pass shaders, three multipass studies, a dependency bundler and a checker.",
+  "description": "Create, debug and optimize procedural GLSL for Shadertoy and WebGL2 with a tested library, single-pass and multipass examples, dependency bundling, offline previews and compiler checks.",
   "author": {
     "name": "gokayfem",
     "url": "https://github.com/gokayfem"

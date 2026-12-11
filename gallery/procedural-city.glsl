@@ -266,10 +266,13 @@ vec3 tonemapAgX(vec3 c) {
 // ---- shader-skills library: volume ----
 // Analytic height fog for density a * exp(-b * y) along the ray segment [0, t]. Thick near the ground, thin above. Returns the fog amount in [0,1].
 float heightFog(vec3 ro, vec3 rd, float t, float a, float b) {
-    float base = a * exp(-ro.y * b);
-    float amount = (abs(rd.y) < 1e-4) ? base * t
-                                       : base * (1.0 - exp(-t * rd.y * b)) / (rd.y * b);
-    return 1.0 - exp(-max(amount, 0.0));
+    if (a <= 0.0 || t <= 0.0) return 0.0;
+    // Integrate from the denser end so the exponential in the ratio never grows.
+    float rise = t * rd.y * b;
+    float x = abs(rise);
+    float mean = x < 0.01 ? 1.0 - x * (0.5 - x / 6.0) : (1.0 - exp(-x)) / x;
+    float peak = a * exp(-ro.y * b - min(rise, 0.0));
+    return 1.0 - exp(-peak * t * mean);
 }
 
 // ---- shader-skills library: post ----

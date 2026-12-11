@@ -5,7 +5,8 @@ Commands (run from anywhere):
   search TERM...        find library functions by name, summary or @use tags ("petal", "noise terrain")
   examples NAME         locate direct calls in templates and multipass sources, with available debug views
   bundle SHADER [-o F]  inline exactly the library functions SHADER uses -> paste-ready Shadertoy code
-  check [SHADER...]     lint shaders (and compile with glslangValidator if installed); no args = check the skill
+  check [SHADER...]     lint and optionally compile a shader or the whole skill
+  check --standalone F  check final Shadertoy source without implicitly filling in missing helpers
   index [--check]       regenerate references/library-index.md (or fail if it is stale)
 
 Shaders are written against the library by name: call sdRoundBox, fbm, softShadow, ... without pasting them.
@@ -15,6 +16,7 @@ Shaders are written against the library by name: call sdRoundBox, fbm, softShado
 from __future__ import annotations
 
 import argparse
+import itertools
 import re
 import shutil
 import subprocess
@@ -55,6 +57,8 @@ uniform sampler2D iChannel3;
 out vec4 st_FragColor;
 """
 MAIN_COMPLETE = "\nvoid main() { mainImage(st_FragColor, gl_FragCoord.xy); st_FragColor.a = 1.0; }\n"
+VIEWER_PRELUDE = SHADERTOY_PRELUDE.replace("uniform sampler2D", "uniform highp sampler2D")
+MAIN_BUFFER = "\nvoid main() { mainImage(st_FragColor, gl_FragCoord.xy); }\n"
 MAIN_DEFS = "\nvoid main() { st_FragColor = vec4(0.0); }\n"
 
 
@@ -114,8 +118,8 @@ class Item:
 
 
 def strip_comments(code: str) -> str:
-    code = re.sub(r"/\*.*?\*/", " ", code, flags=re.S)
-    return re.sub(r"//[^\n]*", "", code)
+    # A block delimiter inside a line comment is inert. Preserve locations for diagnostics.
+    return re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: " " + "\n" * m[0].count("\n"), code, flags=re.S)
 
 
 def normalize(code: str) -> str:
@@ -158,7 +162,7 @@ def parse(src: str, module: str = "") -> list[Item]:
             while True:
                 nl = src.find("\n", end)
                 nl = n if nl < 0 else nl
-                if src[nl - 1:nl] == "\\":
+                if nl < n and src[nl - 1:nl] == "\\":
                     end = nl + 1
                     continue
                 end = nl
@@ -286,30 +290,40 @@ def bundle_source(lib: Library, user_src: str, keep_docs: bool = True) -> str:
               "https://github.com/gokayfem/shader-skills\n")
     # Keep user #defines (e.g. DEBUG_MODE, AA) at the very top so library code can see them.
     lines = user_src.splitlines()
-    lead = 0
-    while lead < len(lines) and (lines[lead].lstrip().startswith(("#", "//")) or not lines[lead].strip()):
-        lead += 1
-    # Never insert dependencies inside a conditional whose body starts with a declaration.
-    # A quality-preset #if followed by a const used to hide the entire library on its false branch.
-    directives = []
+    visible = strip_comments(user_src).splitlines()
     depth = 0
-    for i in range(lead):
-        match = re.match(r"\s*#\s*(\w+)", lines[i])
-        if not match:
+    cut = None
+    i = 0
+    while i < len(visible):
+        if not visible[i].strip():
+            i += 1
             continue
-        word = match.group(1)
+        match = re.match(r"\s*#\s*(\w+)", visible[i])
+        if not match:
+            break
+        word = match[1]
         if word in ("if", "ifdef", "ifndef"):
             depth += 1
         elif word == "endif":
             depth -= 1
+        while i < len(lines) - 1 and lines[i].endswith("\\"):
+            i += 1
+        i += 1
         if depth == 0:
-            directives.append(i)
-    cut = directives[-1] + 1 if directives else 0
-    while cut < lead and lines[cut].strip() == "":
-        cut += 1
-    if not directives:
-        # no #defines: keep only the opening comment block (up to the first blank line) on top
-        cut = next((i for i in range(lead) if not lines[i].strip()), 0)
+            cut = i
+    if cut is None:
+        cut = next((j for j in range(i) if not lines[j].strip()), 0)
+    # A comment may span the cut, e.g. "#define SCALE 2.0 /* ...". Insert after
+    # the closing delimiter, even if the next declaration starts on that line.
+    offset = sum(len(line) for line in user_src.splitlines(keepends=True)[:cut])
+    for comment in re.finditer(r"/\*.*?\*/|//[^\n]*", user_src, re.S):
+        if comment.start() < offset < comment.end():
+            before, after = user_src[:comment.end()], user_src[comment.end():]
+            lines = before.splitlines() + after.splitlines()
+            cut = len(before.splitlines())
+            break
+        if comment.start() >= offset:
+            break
     top, rest = lines[:cut], lines[cut:]
     return ("\n".join(top).rstrip() + "\n\n" + header + lib_code + "\n\n// ---- shader ----\n"
             + "\n".join(rest).strip() + "\n")
@@ -489,19 +503,47 @@ def library_units(lib: Library) -> dict[str, str]:
     return units
 
 
+def annotated_presets(src: str) -> dict[str, list[str]]:
+    """Read annotated integer macro values and validate each macro exactly once."""
+    presets = {}
+    for key, value in re.findall(r"//\s*@variant\s+(\w+)=(\d+)\b", src):
+        if key not in presets:
+            defaults = re.findall(rf"^[ \t]*#define[ \t]+{key}[ \t]+(\d+)\b", strip_comments(src), re.M)
+            if len(defaults) != 1:
+                raise ValueError(f"@variant {key}={value} needs exactly one matching #define")
+            presets[key] = defaults
+        if value not in presets[key]:
+            presets[key].append(value)
+    return presets
+
+
+def replace_preset(src: str, key: str, value: str) -> str:
+    return re.sub(rf"^([ \t]*#define[ \t]+{key}[ \t]+)\d+\b", rf"\g<1>{value}", src, flags=re.M)
+
+
 def template_variants(src: str) -> list[tuple[str, str]]:
-    """Materialize explicitly annotated quality/debug presets; reject an annotation with no matching define."""
-    variants = []
-    for key, value in re.findall(r"//\s*@variant\s+(\w+)=(\d+)", src):
-        variant, count = re.subn(rf"(^\s*#define\s+{re.escape(key)}\s+)\d+", rf"\g<1>{value}", src, flags=re.M)
-        if count != 1:
-            raise ValueError(f"@variant {key}={value} needs exactly one matching #define")
-        variants.append((f"{key.lower()}-{value}", variant))
-    return variants
+    """Render each annotated change in isolation, alongside the original template."""
+    return [(f"{key.lower()}-{value}", replace_preset(src, key, value))
+            for key, values in annotated_presets(src).items() for value in values[1:]]
+
+
+def preset_combinations(src: str):
+    """Yield all non-default combinations for an explicit file check."""
+    presets = annotated_presets(src)
+    defaults = tuple(values[0] for values in presets.values())
+    for choices in itertools.product(*presets.values()):
+        if choices == defaults:
+            continue
+        variant = src
+        labels = []
+        for key, value in zip(presets, choices):
+            variant = replace_preset(variant, key, value)
+            labels.append(f"{key}={value}")
+        yield ", ".join(labels), variant
 
 
 def all_units(lib: Library) -> tuple[dict[str, str], list[Finding]]:
-    """Every compile unit the skill ships: library modules, reference snippets, templates."""
+    """Assemble GLSL modules, complete snippets, templates and multipass fragment stages."""
     findings: list[Finding] = []
     units = library_units(lib)
     refs = sorted(REF_DIR.glob("*.md")) + [SKILL_DIR / "SKILL.md"]
@@ -526,6 +568,18 @@ def all_units(lib: Library) -> tuple[dict[str, str], list[Finding]]:
         units[where] = shader_unit(lib, src)
         for name, variant in template_variants(src):
             units[f"templates/{tpl.stem}--{name}"] = shader_unit(lib, variant)
+    # Use the same assembly as the offline viewer. Check the generated pass as shipped,
+    # without rebundling it or overwriting the alpha channel of a feedback buffer.
+    from build_viewer import multipass_sources
+
+    for scene, (kind, stages) in multipass_sources(lib).items():
+        for stage, src in stages.items():
+            where = f"multipass/{scene}/{stage}.glsl"
+            findings += lint_shader(src, where, complete=True)
+            main = MAIN_COMPLETE if stage == "image" else MAIN_BUFFER
+            units[where] = VIEWER_PRELUDE + src + main
+            if kind == "temporal":
+                units[where + "--viewer"] = VIEWER_PRELUDE + "#define VIEWER_HOST 1\n" + src + main
     return units, findings
 
 
@@ -537,13 +591,30 @@ def glslang_compile(units: dict[str, str]) -> list[Finding] | None:
         return None
     out = []
     with tempfile.TemporaryDirectory() as tmp:
+        paths = {}
         for i, (where, code) in enumerate(units.items()):
             path = Path(tmp) / f"unit{i}.frag"
             path.write_text(code, encoding="utf-8")
-            res = subprocess.run([exe, str(path)], capture_output=True, text=True)
-            if res.returncode != 0:
-                msg = "\n".join(l for l in (res.stdout + res.stderr).splitlines() if "ERROR" in l)[:2000]
-                out.append(Finding("error", where, "glslang: " + (msg or res.stdout.strip()[:500])))
+            paths[path.name] = where
+
+        # Without -l, glslang validates each file independently. Amortize process
+        # startup, then split failing batches to keep diagnostics tied to one source.
+        def validate(batch):
+            res = subprocess.run([exe, *batch], cwd=tmp, capture_output=True, text=True)
+            if res.returncode == 0:
+                return
+            if len(batch) > 1:
+                mid = len(batch) // 2
+                validate(batch[:mid])
+                validate(batch[mid:])
+                return
+            log = (res.stdout + res.stderr).strip()
+            msg = "\n".join(line for line in log.splitlines() if "ERROR" in line)
+            out.append(Finding("error", paths[batch[0]], "glslang: " + (msg or log)[:2000]))
+
+        names = list(paths)
+        for start in range(0, len(names), 64):
+            validate(names[start:start + 64])
     return out
 
 
@@ -595,7 +666,7 @@ def render_index(lib: Library) -> str:
 # ---------------------------------------------------------------------------------------------- main
 
 def cmd_search(lib: Library, terms: list[str]) -> int:
-    terms = [t.lower() for t in terms]
+    terms = [word.lower() for term in terms for word in term.split()]
     scored = []
     for name, group in lib.by_name.items():
         fns = [g for g in group if g.kind == "fn"]
@@ -605,6 +676,8 @@ def cmd_search(lib: Library, terms: list[str]) -> int:
         use = doc_item.tags.get("use", "").lower()
         summary = doc_item.summary.lower()
         score = sum((3 if t in name.lower() else 0) + 2 * use.count(t) + summary.count(t) for t in terms)
+        if name.lower() in terms:
+            score += 100
         if score:
             scored.append((score, name, fns, doc_item))
     for score, name, fns, doc_item in sorted(scored, key=lambda s: -s[0])[:15]:
@@ -630,7 +703,7 @@ def cmd_examples(lib: Library, name: str) -> int:
     for path in paths:
         source = path.read_text(encoding="utf-8")
         # Keep newlines so locations still refer to the original source.
-        code = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: " " + "\n" * m[0].count("\n"), source, flags=re.S)
+        code = strip_comments(source)
         first = call.search(code)
         if not first or any(it.kind == "fn" and it.name == name for it in parse(source)):
             continue
@@ -663,6 +736,9 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("check")
     c.add_argument("shaders", nargs="*")
     c.add_argument("--defs", action="store_true", help="files contain helper definitions, not a full mainImage")
+    c.add_argument("--variants", action="store_true", help="also check all combinations of annotated @variant presets")
+    c.add_argument("--standalone", action="store_true", help="check the delivered file without injecting library code or scene stubs")
+    c.add_argument("--require-compiler", action="store_true", help="fail if glslangValidator is unavailable")
     i = sub.add_parser("index")
     i.add_argument("--check", action="store_true")
     args = ap.parse_args(argv)
@@ -693,21 +769,36 @@ def main(argv: list[str] | None = None) -> int:
 
     # check
     findings: list[Finding] = []
+    if (args.standalone or args.variants) and not args.shaders:
+        c.error("--standalone and --variants require an explicit shader path")
     if args.shaders:
         units = {}
         for path in args.shaders:
             src = Path(path).read_text(encoding="utf-8")
             findings += lint_shader(src, path, complete=not args.defs)
-            units[path] = shader_unit(lib, src, complete=not args.defs)
+            sources = {path: src}
+            if args.variants:
+                try:
+                    for label, variant in preset_combinations(src):
+                        sources[f"{path} [{label}]"] = variant
+                except ValueError as error:
+                    findings.append(Finding("error", path, str(error)))
+            for where, source in sources.items():
+                if args.standalone:
+                    units[where] = SHADERTOY_PRELUDE + source + (MAIN_DEFS if args.defs else MAIN_COMPLETE)
+                else:
+                    units[where] = shader_unit(lib, source, complete=not args.defs)
     else:
         findings += lint_library(lib)
         findings += lint_skill()
         units, more = all_units(lib)
         findings += more
-        if INDEX_PATH.exists() and INDEX_PATH.read_text(encoding="utf-8") != render_index(lib):
+        if not INDEX_PATH.exists() or INDEX_PATH.read_text(encoding="utf-8") != render_index(lib):
             findings.append(Finding("error", "references/library-index.md", "stale; run scripts/glsl_tools.py index"))
     compiled = glslang_compile(units)
     if compiled is None:
+        if args.require_compiler:
+            findings.append(Finding("error", "check", "--require-compiler needs glslangValidator"))
         print(f"note: glslangValidator not found, so {len(units)} unit(s) were linted but not compiled. "
               "Install: brew install glslang | apt install glslang-tools")
     else:

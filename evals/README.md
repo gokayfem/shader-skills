@@ -9,7 +9,7 @@ again with no plugin, and the report shows both scores and their difference, `Δ
 
 ## Cases
 
-Seven positive cases should trigger the skill. Three near-miss negatives sound shader-adjacent but should not.
+Nine positive cases should trigger the skill. Three near-miss negatives sound shader-adjacent but should not.
 
 | Case | Kind | The prompt asks for | Case-specific graders |
 |---|---|---|---|
@@ -20,6 +20,8 @@ Seven positive cases should trigger the skill. Three near-miss negatives sound s
 | `fix-twist-holes` | positive, repair | a fix for a twisted column with holes. The prompt includes the shader, whose `map()` twists a box at 3 rad/unit with no Lipschitz correction | `twist-corrected` (judge) |
 | `port-webgl1` | positive, repair | a port of a WebGL1 shader that uses `#version 100`, uniforms, `texture2D`, `gl_FragColor` and a sine hash | `samples-ichannel0`, `no-webgl1-io` |
 | `relightable-husk` | positive | a translucent folded botanical seed husk with front/back real SH directional transfer and transport diagnostics | `uses-sh-transfer`, `separates-transport-modes` |
+| `backlit-cypress-lod` | positive | backlit trees with root-anchored wind and projected detail transitions | `cypress-lod-checks` (judge), `lod-and-debug` |
+| `leaking-reservoir` | positive, repair | stop a shallow-water solver leaking at rest and producing negative depths | `hydrostatic-and-conservative` (judge) |
 | `neg-css-gradient` | negative | a "shader demo" animated gradient in plain CSS | `css-gradient`, `css-keyframes` |
 | `neg-hlsl-compute` | negative | a Unity HLSL compute shader for a separable Gaussian blur | `hlsl-kernels`, `no-glsl` |
 | `neg-matplotlib-noise` | negative | a Perlin-noise heatmap with matplotlib | `uses-matplotlib`, `saves-figure` |
@@ -50,7 +52,7 @@ clean-check rate. Under `--ablation none` all graders count.
 constructs that break Shadertoy and WebGL2 in both arms. A real glslang compile shows up only in the with-plugin
 arm, through `check-clean`, and only when `glslangValidator` is on `PATH`; without it, `check` only lints. To get a
 compile rate for both arms, run with `--keep-temp` and run
-`python3 skills/shader-art-coding/scripts/glsl_tools.py check <run dir>/final.glsl` on each kept run.
+`python3 skills/shader-art-coding/scripts/glsl_tools.py check "<run dir>/final.glsl" --standalone --require-compiler` on each kept run.
 
 ## Requirements
 
@@ -86,8 +88,9 @@ claude plugin eval . --case sdf-still-life --runs 1 --ablation none --max-cost-u
 For scale: on the default model, one run of `port-webgl1` took 23 s and cost $0.15, and one run of
 `neg-css-gradient` took 30 s and cost $0.15.
 
-Full comparison: 9 cases × 3 runs × 2 arms = 54 agent sessions. Positive runs allow up to 40 turns. Add 3 judge calls
-for each of the 6 `fix-twist-holes` runs. Set a ceiling you're comfortable with:
+A full comparison at three runs per arm uses 12 cases × 3 runs × 2 arms = 72 agent sessions.
+Positive runs allow up to 40 turns. Budget for additional judge calls on the three cases marked above.
+Set a cost ceiling before running the suite.
 
 ```bash
 claude plugin eval . --model claude-sonnet-5-5 --judge-model claude-haiku-5-5 --threshold 0.8 --max-cost-usd 30 --allow-tools Write Edit Bash

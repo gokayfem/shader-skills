@@ -145,7 +145,7 @@ float fbm(vec2 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return 1.4 * sum / norm;
+    return 1.4 * sum / max(norm, 1e-8);
 }
 // 2D fBm with the usual defaults (lacunarity 2.01 so octave peaks never re-align, persistence 0.5).
 float fbm(vec2 p, int octaves) { return fbm(p, octaves, 2.01, 0.5); }
@@ -162,7 +162,7 @@ float fbm(vec3 p, int octaves, float lacunarity, float persistence) {
         amp *= persistence;
         p = lacunarity * (octaveRotation * p) + vec3(17.13, -3.71, 5.29);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 // Terrain fBm where each octave is damped by the accumulated slope, so detail settles in valleys and steep slopes stay smooth. This gives an eroded look without simulation.
 float erodedFbm(vec2 p, int octaves) {
@@ -193,7 +193,7 @@ float ridgedFbm(vec2 p, int octaves) {
         amp *= 0.5;
         p = 2.01 * (octaveRotation * p) + vec2(17.13, -3.71);
     }
-    return sum / norm;
+    return sum / max(norm, 1e-8);
 }
 
 // ---- shader-skills library: raymarch ----
@@ -313,10 +313,13 @@ vec3 tonemapAgX(vec3 c) {
 // ---- shader-skills library: volume ----
 // Analytic height fog for density a * exp(-b * y) along the ray segment [0, t]. Thick near the ground, thin above. Returns the fog amount in [0,1].
 float heightFog(vec3 ro, vec3 rd, float t, float a, float b) {
-    float base = a * exp(-ro.y * b);
-    float amount = (abs(rd.y) < 1e-4) ? base * t
-                                       : base * (1.0 - exp(-t * rd.y * b)) / (rd.y * b);
-    return 1.0 - exp(-max(amount, 0.0));
+    if (a <= 0.0 || t <= 0.0) return 0.0;
+    // Integrate from the denser end so the exponential in the ratio never grows.
+    float rise = t * rd.y * b;
+    float x = abs(rise);
+    float mean = x < 0.01 ? 1.0 - x * (0.5 - x / 6.0) : (1.0 - exp(-x)) / x;
+    float peak = a * exp(-ro.y * b - min(rise, 0.0));
+    return 1.0 - exp(-peak * t * mean);
 }
 
 // ---- shader-skills library: atmosphere ----
@@ -354,10 +357,23 @@ const int ALPINE_TRACE_STEPS=320;
 
 float alpineValleyMask(float x) { return 1.0-exp(-0.085*x*x); }
 
-// The unit-gradient corner dots are bounded by sqrt(2); quintic interpolation is convex.
-// Thus |fbm| < 2, |erodedFbm| < 2*sqrt(2), and ridgedFbm <= 1. With the height
-// coefficients below, 0.31 + 23*valley bounds the full terrain before evaluating noise.
-float alpineCeiling(float x) { return 0.31 + 23.0 * alpineValleyMask(x); }
+// For each axis, quintic corner weights give mean squared offset <= f*(1-f) <= 1/4.
+// Unit gradients thus bound |gradientNoise| by sqrt(1/2). Six eroded octaves sum to
+// at most 1.393, while |fbm| and ridgedFbm stay below 1. Round bounds outward.
+float alpineCeiling(float x) { return 0.25 + 13.2 * alpineValleyMask(x); }
+
+bool alpineMayHit(vec3 p) {
+#ifdef ALPINE_CACHE
+    // A bilinear height lookup is cheap and can span either side of the procedural bound.
+    return true;
+#else
+    if (p.y > alpineCeiling(p.x)) return false;
+    // The last four eroded octaves contribute at most sqrt(1/2) * (1/4 + ... + 1/32).
+    // Reject air after two bands, before computing the 17-band terrain.
+    float low = erodedFbm(p.xz * vec2(0.30, 0.25) + vec2(2.0, 7.0), 2);
+    return p.y <= 0.25 + (7.3 + 5.58 * low) * alpineValleyMask(p.x);
+#endif
+}
 
 float alpineHeight(vec2 p) {
     float valley=alpineValleyMask(p.x);
@@ -376,8 +392,8 @@ vec3 traceAlpine(vec3 ro,vec3 rd) {
     float t=0.02,previous=0.0;
     for(int i=0;i<ALPINE_TRACE_STEPS;i++) {
         vec3 p=ro+rd*t;
-        if (rd.y >= 0.0 && p.y > 23.31) break;
-        if (p.y <= alpineCeiling(p.x) && p.y < alpineHeight(p.xz)) {
+        if (rd.y >= 0.0 && p.y > 13.45) break;
+        if (alpineMayHit(p) && p.y < alpineHeight(p.xz)) {
             float lo=previous,hi=t;
             for(int j=0;j<10;j++) {
                 float mid=0.5*(lo+hi);

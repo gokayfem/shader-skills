@@ -98,13 +98,13 @@ def multipass_sources(lib):
             for name, fname in duct_map.items()}
     return {
         "room-radiosity": ('radiosity', room),
-        "alpine-cache": ('cache', passes()),
+        "alpine-cache": ('cache', passes(lib)),
         "reaction-diffusion": ('simulation', reaction),
         "tidal-inlet": ('pipeline', tidal),
         "temporal-slate-reed": ('temporal', temporal),
         "curled-leaf-transfer": ('leaf-transfer', leaf),
         "grass-contact": ('contact', grass),
-        "sparse-volume-grid": ('volume-grid', sparse_volume_passes()),
+        "sparse-volume-grid": ('volume-grid', sparse_volume_passes(lib)),
         "mesh-sdf-volume": ('sdf-volume', sdf_vol),
         "jfa-2d-slice": ('jfa', jfa),
         "duct-smoke": ('fluid', duct),
@@ -173,8 +173,39 @@ def custom_renderers():
     return scenes, "\n".join(scripts)
 
 
-def build(output, check=False):
-    lib = gt.Library()
+def preset_labels(source, key, levels):
+    """Read a pipe-separated legend such as // 1 fast | 3 detailed."""
+    legend = re.search(rf"^[ \t]*#define\s+{key}\s+\d+[^\n]*?//([^\n]+)", source, re.M)
+    labels = {}
+    if legend and "|" in legend[1]:
+        for part in legend[1].split("|"):
+            entry = re.fullmatch(r"\s*(\d+)\s+(.+)", part)
+            if entry and int(entry[1]) in levels:
+                label = entry[2].strip()
+                if label:
+                    labels[int(entry[1])] = label[:1].upper() + label[1:]
+    return labels
+
+
+def display_options(scene):
+    """Use the actual display shader for diagnostic labels and CI-tested quality levels."""
+    if "image" not in scene or "modes" in scene:
+        return
+    src = scene["image"]
+    modes = {int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", src)}
+    scene["modes"] = sorted(modes | {0})
+    scene["labels"] = preset_labels(src, "DEBUG_MODE", modes)
+    default = re.search(r"^[ \t]*#define\s+QUALITY\s+(\d+)\b", src, re.M)
+    if default:
+        levels = {int(level) for level in re.findall(r"//\s*@variant\s+QUALITY=(\d+)\b", src)}
+        if levels:
+            scene["quality"] = int(default[1])
+            scene["levels"] = sorted(levels | {scene["quality"]})
+            if "title" in scene:
+                scene["qualityLabels"] = preset_labels(src, "QUALITY", scene["levels"])
+
+
+def gallery_scenes(lib):
     scenes = {}
     for path in sorted(gt.TEMPLATE_DIR.glob("*.glsl")):
         source = path.read_text()
@@ -235,13 +266,32 @@ def build(output, check=False):
             "skyFrag": (terrain_dir / "sky.frag.glsl").read_text(),
             "skyVert": (terrain_dir / "sky.vert.glsl").read_text(),
         }
+    return scenes, custom_js
+
+
+def build(output, check=False, shader=None):
+    lib = gt.Library()
+    if shader is None:
+        scenes, custom_js = gallery_scenes(lib)
+    else:
+        if shader.resolve() == output.resolve():
+            raise SystemExit("Choose a separate HTML output path to preserve the shader source")
+        source = shader.read_text(encoding="utf-8")
+        findings = gt.lint_shader(source, str(shader), complete=True)
+        for finding in findings:
+            print(finding)
+        if any(f.level == "error" for f in findings):
+            raise SystemExit("Fix shader errors before building a preview")
+        time = re.search(r"@render time=([\d.]+)", source)
+        scenes = {"preview": {"image": gt.bundle_source(lib, source, keep_docs=False),
+                              "title": shader.name, "time": float(time[1]) if time else 0}}
+        custom_js = ""
     for scene in scenes.values():
-        if "modes" not in scene and "image" in scene:
-            scene["modes"] = sorted({int(m) for m in re.findall(r"#(?:el)?if\s+DEBUG_MODE\s*==\s*(\d+)", scene["image"])} | {0})
+        display_options(scene)
     assets = gt.SKILL_DIR / "viewer"
-    solver_js = (gt.SKILL_DIR / "scripts/salt_marsh_solver.js").read_text()
-    data = {"prelude": gt.SHADERTOY_PRELUDE.replace("uniform sampler2D", "uniform highp sampler2D"), "main": gt.MAIN_COMPLETE, "scenes": scenes}
-    terrain_js = (assets / "terrain-lod.js").read_text() if (assets / "terrain-lod.js").is_file() else ""
+    solver_js = (gt.SKILL_DIR / "scripts/salt_marsh_solver.js").read_text() if shader is None else ""
+    data = {"prelude": gt.VIEWER_PRELUDE, "main": gt.MAIN_COMPLETE, "scenes": scenes}
+    terrain_js = (assets / "terrain-lod.js").read_text() if shader is None and (assets / "terrain-lod.js").is_file() else ""
     html = (assets / "viewer.html").read_text().replace("/*TERRAIN_JS*/", terrain_js).replace("/*VIEWER_JS*/", solver_js + "\n" + (assets / "viewer.js").read_text())
     html = html.replace("/*CUSTOM_RENDERERS*/", custom_js)
     html = html.replace("/*SCENE_DATA*/null", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
@@ -256,6 +306,7 @@ def build(output, check=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--shader", type=Path, help="preview one self-contained or library-based mainImage shader")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    build(args.output, args.check)
+    build(args.output, args.check, args.shader)
