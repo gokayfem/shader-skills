@@ -2,11 +2,57 @@
 import argparse
 import base64
 import json
+import sys
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+sys.path.insert(0, str(ROOT / "skills/shader-art-coding/scripts"))
+import build_viewer
+
+
+def check_preview(page):
+    """Build a user's shader outside the skill and exercise it without a server."""
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "my test.glsl"
+        preview = source.with_suffix(".html")
+        source.write_text("""// @render time=3.5
+// @variant QUALITY=1
+// </script> inside a shader comment must remain data.
+#define QUALITY 2 // 1 fast | 2 detailed
+#define DEBUG_MODE 0 // 0 final | 2 normals
+void mainImage(out vec4 color, in vec2 pixel) {
+#if DEBUG_MODE == 2
+    color = vec4(0, 0, 1, 1);
+#else
+    color = vec4(saturate(float(QUALITY) * 0.5), iTimeDelta, 0.0, 1.0);
+#endif
+}
+""", encoding="utf-8")
+        build_viewer.build(preview, shader=source)
+        page.goto(preview.as_uri() + "?paused=1&quality=1")
+        assert not page.locator("#error").inner_text()
+        assert page.title() == source.name
+        assert page.evaluate("VIEWER_API.getState().time") == 3.5
+        assert page.evaluate("nextFrame === 0 && !playing")
+        pixel = "Array.from(VIEWER_API.readCanvas().slice(0, 3))"
+        assert page.evaluate(pixel)[0] in (127, 128)
+        page.select_option("#quality", label="Detailed")
+        assert page.evaluate(pixel)[0] == 255
+        page.select_option("#mode", label="Normals")
+        assert page.evaluate(pixel) == [0, 0, 255]
+        page.select_option("#mode", "0")
+        page.evaluate("VIEWER_API.step(0.25)")
+        assert page.evaluate(pixel)[1] in (63, 64)
+        assert page.evaluate("VIEWER_API.getState().time") == 3.75
+        page.click("#play")
+        page.wait_for_function("VIEWER_API.getState().frame > 2")
+        page.click("#play")
+        assert page.evaluate("nextFrame === 0 && !playing")
 
 
 def main():
@@ -21,6 +67,7 @@ def main():
         page = browser.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        check_preview(page)
         page.goto((ROOT / "gallery/studies.html").as_uri())
         page.click("#play")
         page.select_option("#size", "480")
@@ -59,6 +106,46 @@ def main():
                     shader && gl.getUniformLocation(shader.p, name) !== null));
             }""")
             assert live, name + ": inactive art control"
+            if name == "volumetric-clouds":
+                original = page.evaluate("canvas.toDataURL()")
+                assert page.evaluate("VIEWER_API.getState().quality") == 2
+                for preset in ("1", "3"):
+                    page.select_option("#quality", preset)
+                    assert page.evaluate("canvas.toDataURL()") != original
+                page.select_option("#quality", "2")
+                assert page.evaluate("canvas.toDataURL()") == original
+                page.select_option("#mode", "5")
+                page.get_by_label("Cloud cover").fill("0")
+                assert page.evaluate("VIEWER_API.readCanvas().every((x,i)=>i%4===3 || !x)")
+                page.get_by_label("Cloud cover").fill("0.48")
+                assert page.evaluate("VIEWER_API.readCanvas().some((x,i)=>i%4===0 && x>128)")
+                page.select_option("#quality", "1")
+                page.get_by_label("Extinction").fill("10")
+                with page.expect_download() as saved:
+                    page.click("#source")
+                exported = saved.value.path().read_text(encoding="utf-8")
+                assert "#define QUALITY 1" in exported and "#define DEBUG_MODE 5" in exported
+                assert "const float DENSITY = 10.0;" in exported and "uniform float" not in exported
+                # Compile the exported constants and render without the viewer's uniform substitutions.
+                assert page.evaluate("""src=>{
+                    const original=parameters;
+                    parameters={};
+                    const file=link(src);
+                    const current=VIEWER_API.readCanvas();
+                    draw(file,null,null,frame);
+                    gl.deleteProgram(file.p);
+                    parameters=original;
+                    // Constant folding vs uniform arithmetic can round across an 8-bit threshold.
+                    return VIEWER_API.readCanvas().every((v,i)=>Math.abs(v-current[i])<=1);
+                }""", exported)
+            if name == "temporal-slate-reed":
+                assert page.locator("#source").is_hidden()
+                page.click("#step")
+                before = page.evaluate("VIEWER_API.getState().time")
+                page.select_option("#size", "800")
+                assert page.evaluate("VIEWER_API.getState().time") == before
+                assert page.evaluate("VIEWER_API.readCanvas().some((x,i)=>i%4===0 && x>32)")
+                page.select_option("#size", "480")
             if name == "comb-jelly":
                 before = page.locator("#view").evaluate("c=>c.toDataURL()")
                 slider = page.get_by_label("Side light", exact=False)

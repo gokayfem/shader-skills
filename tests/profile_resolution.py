@@ -20,15 +20,26 @@ def main():
     parser.add_argument("scenes", nargs="*", default=["ribbed-wreck", "kelp-passage", "volumetric-clouds"])
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--chrome", action="store_true", help="use installed desktop Chrome with hardware acceleration")
+    parser.add_argument("--viewer", type=Path, default=VIEWER, help="offline viewer to measure, e.g. a saved revision")
+    parser.add_argument("--quality", type=int, help="select a supported QUALITY level for each scene")
+    parser.add_argument("--time", type=float, help="fixed animation time in seconds for single-pass scenes")
     args = parser.parse_args()
     if args.samples < 2:
         parser.error("at least two samples are required")
+    if not args.viewer.is_file():
+        parser.error(f"missing viewer: {args.viewer}")
+    if args.time is not None and not math.isfinite(args.time):
+        parser.error("--time must be finite")
     with sync_playwright() as pw:
-        browser = (pw.chromium.launch(channel="chrome", headless=False) if args.chrome else
+        browser = (pw.chromium.launch(channel="chrome", args=["--ignore-gpu-blocklist"]) if args.chrome else
                    pw.chromium.launch(args=["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]))
         page = browser.new_page()
-        page.goto(VIEWER.as_uri())
-        page.click("#play")
+        page.goto(args.viewer.resolve().as_uri() + "?paused=1")
+        available = page.locator("#scene option").evaluate_all("opts=>opts.map(o=>o.value)")
+        unknown = set(args.scenes) - set(available)
+        if unknown:
+            parser.error(f"unknown scenes: {sorted(unknown)}")
+        settings = {}
         info = page.evaluate("""()=>{
             const ext=gl.getExtension('WEBGL_debug_renderer_info');
             return ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
@@ -36,6 +47,18 @@ def main():
         results = {}
         for name in args.scenes:
             page.select_option("#scene", name)
+            if args.quality is not None:
+                levels = page.locator("#quality option").evaluate_all("opts=>opts.map(o=>Number(o.value))")
+                if args.quality not in levels:
+                    parser.error(f"{name}: unsupported quality, available levels: {levels}")
+                page.select_option("#quality", str(args.quality))
+            if args.time is not None:
+                if page.evaluate("Boolean(scene.kind)"):
+                    parser.error("--time requires a single-pass scene")
+                page.evaluate("t=>VIEWER_API.setTime(t)", args.time)
+            settings[name] = page.evaluate("""()=>({
+                time, frame, quality:VIEWER_API.getState().quality ?? null
+            })""")
             if page.locator("#error").inner_text():
                 raise RuntimeError(page.locator("#error").inner_text())
             runs = [[], []]
@@ -56,7 +79,7 @@ def main():
                 runs[level].extend(samples)
             results[name] = dict(zip(("480x270", "800x450"), map(summarize, runs)))
         print(json.dumps({"browser": browser.version, "renderer": info, "samples_per_size": 2 * args.samples,
-                          "image_pass_and_readback": results}, indent=2))
+                          "settings": settings, "image_pass_and_readback": results}, indent=2))
         browser.close()
 
 

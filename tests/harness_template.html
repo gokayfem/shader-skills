@@ -19,7 +19,7 @@
 <script>
 const DATA = /*__DATA__*/null;
 const out = document.getElementById('out');
-const results = { renderer: '', compile: [], tests: [], renders: [], lint: DATA.lint };
+const results = { renderer: '', floatReadback: false, compile: [], tests: [], renders: [], lint: DATA.lint };
 
 function line(cls, text, detail) {
   const d = document.createElement('div'); d.className = cls; d.textContent = text; out.appendChild(d);
@@ -39,10 +39,14 @@ function shader(type, src) {
 let vs, quad;
 function program(fsSrc) {
   const fs = shader(gl.FRAGMENT_SHADER, fsSrc);
-  if (!fs.ok) return { ok: false, log: fs.log };
+  if (!fs.ok) { gl.deleteShader(fs.s); return { ok: false, log: fs.log }; }
   const p = gl.createProgram(); gl.attachShader(p, vs.s); gl.attachShader(p, fs.s);
   gl.bindAttribLocation(p, 0, 'pos'); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return { ok: false, log: gl.getProgramInfoLog(p) };
+  gl.deleteShader(fs.s);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(p); gl.deleteProgram(p);
+    return { ok: false, log };
+  }
   return { ok: true, p };
 }
 function target(w, h, float) {
@@ -50,6 +54,8 @@ function target(w, h, float) {
   gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.RGBA32F : gl.RGBA8, w, h, 0, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, null);
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Incomplete framebuffer');
+  gl.bindTexture(gl.TEXTURE_2D, null);
   return { fb, tex };
 }
 function draw(p, w, h, uniforms) {
@@ -68,6 +74,7 @@ async function main() {
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   results.renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   const floatOK = !!gl.getExtension('EXT_color_buffer_float');
+  results.floatReadback = floatOK;
   vs = shader(gl.VERTEX_SHADER, VS);
   quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -77,6 +84,7 @@ async function main() {
   for (const [where, src] of Object.entries(DATA.units)) {
     const r = shader(gl.FRAGMENT_SHADER, src);
     results.compile.push({ where, ok: r.ok, log: r.ok ? '' : r.log });
+    gl.deleteShader(r.s);
     if (!r.ok) line('bad', 'FAIL ' + where, r.log);
     await sleep();
   }
@@ -90,6 +98,8 @@ async function main() {
     if (!pr.ok) { results.tests.push({ name: t.name, ok: false, error: pr.log }); line('bad', 'COMPILE ' + t.name, pr.log); continue; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.fb); draw(pr.p, N, N, { iResolution: [N, N, 1], iFrame: 0 });
     gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteProgram(pr.p);
+    if (gl.getError() !== gl.NO_ERROR) throw Error('Property readback failed: ' + t.name);
     const counts = {};
     for (let i = 0; i < px.length; i += 4) for (let bit = 1; bit <= 128; bit <<= 1) if (px[i] & bit) counts[bit] = (counts[bit] || 0) + 1;
     const rates = {}; let ok = true; const notes = [];
@@ -104,17 +114,22 @@ async function main() {
     await sleep();
   }
 
+  gl.deleteFramebuffer(tgt.fb); gl.deleteTexture(tgt.tex);
   section('Renders (' + DATA.renders.length + ')');
   const div = document.createElement('div'); div.className = 'renders'; out.appendChild(div);
   const params = new URLSearchParams(location.search);
   const W = +(params.get('w') || 640), H = +(params.get('h') || 360);
+  // Reuse the texture and readback storage across all scenes at this size.
+  const ft = target(W, H, floatOK);
+  const data = floatOK ? new Float32Array(W * H * 4) : new Uint8Array(W * H * 4);
+  canvas.width = W; canvas.height = H;
   for (const r of DATA.renders) {
     const pr = program(r.code);
     if (!pr.ok) { results.renders.push({ name: r.name, ok: false, error: pr.log }); line('bad', 'COMPILE ' + r.name, pr.log); continue; }
     const t0 = performance.now();
-    const ft = target(W, H, floatOK); gl.bindFramebuffer(gl.FRAMEBUFFER, ft.fb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ft.fb);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     draw(pr.p, W, H, { iResolution: [W, H, 1], iTime: r.time, iFrame: 0, iMouse: [0, 0, 0, 0] });
-    const data = floatOK ? new Float32Array(W * H * 4) : new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, floatOK ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
     const ms = performance.now() - t0;
     let nan = 0, black = 0, sum = 0, over = 0; const scale = floatOK ? 1 : 1 / 255;
@@ -138,21 +153,27 @@ async function main() {
     }
     const ok = nan === 0 && stats.blackPct < 95 && stats.mean > 0.02;
     // visible PNG
-    canvas.width = W; canvas.height = H; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     draw(pr.p, W, H, { iResolution: [W, H, 1], iTime: r.time, iFrame: 0, iMouse: [0, 0, 0, 0] });
+    gl.deleteProgram(pr.p);
+    if (gl.getError() !== gl.NO_ERROR) throw Error('Render readback failed: ' + r.name);
     const url = canvas.toDataURL('image/png');
     const fig = document.createElement('figure'); fig.innerHTML = `<img src="${url}"><figcaption>${r.name} · ${ms.toFixed(0)} ms · mean ${stats.mean.toFixed(3)}</figcaption>`;
     div.appendChild(fig);
-    if (DATA.save && !r.diagnostic) await fetch('/save?path=gallery/' + r.name + '.png', { method: 'POST', body: url });
+    if (ok && DATA.save && !r.diagnostic) {
+      const saved = await fetch('/save?path=gallery/' + r.name + '.png', { method: 'POST', body: url });
+      if (!saved.ok) throw Error('Failed to save ' + r.name + ': ' + saved.status);
+    }
     results.renders.push({ name: r.name, ok, stats });
     line(ok ? 'ok' : 'bad', `${ok ? 'PASS' : 'FAIL'} ${r.name}  nan=${stats.nanPct.toFixed(2)}% black=${stats.blackPct.toFixed(1)}% mean=${stats.mean.toFixed(3)} >1=${stats.overPct.toFixed(2)}%`);
     await sleep();
   }
+  gl.deleteFramebuffer(ft.fb); gl.deleteTexture(ft.tex);
   finish();
 }
 
 async function finish() {
-  const bad = results.compile.filter(r => !r.ok).length + results.tests.filter(r => !r.ok).length + results.renders.filter(r => !r.ok).length;
+  const bad = Number(Boolean(results.fatal)) + results.compile.filter(r => !r.ok).length + results.tests.filter(r => !r.ok).length + results.renders.filter(r => !r.ok).length;
   results.failures = bad;
   document.getElementById('summary').innerHTML =
     `<b class="${bad ? 'bad' : 'ok'}">${bad ? bad + ' failure(s)' : 'all checks passed'}</b> · ${results.renderer}`;
@@ -160,7 +181,11 @@ async function finish() {
   try { await fetch('/results', { method: 'POST', body: JSON.stringify(results) }); } catch (e) {}
   window.DONE = true;
 }
-main();
+main().catch(error => {
+  results.fatal = String(error);
+  line('bad', results.fatal);
+  return finish();
+});
 </script>
 </body>
 </html>

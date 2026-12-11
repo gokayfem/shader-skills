@@ -44,20 +44,40 @@ A 60 Hz display has 16.67 ms between refreshes. A 30 Hz target has 33.33 ms. Mea
 
 ## Reproduce the gallery resolution experiment
 
-From a full checkout with Playwright and desktop Chrome installed, run:
+Use a full checkout with Playwright and desktop Chrome installed. Keep the two HTML files on the same machine.
+The original viewer is self-contained, so you can benchmark it without switching your checkout.
 
 ```sh
-python3 tests/profile_resolution.py --chrome ribbed-wreck kelp-passage volumetric-clouds
+mkdir -p build
+git show 69352bd:gallery/studies.html > build/before.html
+python3 tests/profile_resolution.py --chrome --viewer build/before.html alpine-valley volumetric-clouds
+python3 tests/profile_resolution.py --chrome alpine-valley volumetric-clouds
+python3 tests/profile_resolution.py --chrome --quality 1 volumetric-clouds
+python3 tests/profile_resolution.py --chrome --quality 3 volumetric-clouds
+python3 tests/profile_resolution.py --chrome ribbed-wreck kelp-passage
 ```
 
-The probe pauses animation at the scene's initial time, warms up each size, and takes measurements in small/large/large/small order. Each measurement draws the image pass and reads one pixel to wait for completion. The times include CPU and readback overhead. They exclude simulation stepping, startup and display presentation. Omit `--chrome` for a headless Chromium run and inspect the reported renderer.
+The probe starts paused at frame zero. It warms each block with five draws, then takes 30 samples in each of
+four blocks ordered small, large, large, small. Each cell summarizes 60 draws at one resolution. The measured
+interval includes drawing the image pass and reading one pixel to wait for completion. It includes CPU and
+readback overhead and excludes startup, simulation stepping and display presentation. Check the reported
+renderer, especially when omitting `--chrome`.
 
-| Fixed shot, Apple M4 / Metal, Chrome 157 | 800 × 450 median / p95 | 480 × 270 median / p95 |
+| Apple M4 / ANGLE Metal, headless Chrome 158 | 800 × 450 median / p95 | 480 × 270 median / p95 |
 |---|---:|---:|
-| Ribbed wreck | 1.70 / 2.40 ms | 1.00 / 1.90 ms |
-| Kelp passage | 1.00 / 1.60 ms | 0.60 / 1.20 ms |
-| Volumetric clouds | 15.00 / 17.10 ms | 5.55 / 7.30 ms |
+| Alpine valley at 0 s, 69352bd | 86.25 / 96.90 ms | 35.80 / 39.70 ms |
+| Alpine valley at 0 s, bounded trace | 64.20 / 71.30 ms | 29.10 / 33.60 ms |
+| Clouds at 4 s, 69352bd | 16.80 / 19.30 ms | 6.25 / 8.70 ms |
+| Clouds, Interactive | 4.40 / 7.00 ms | 1.90 / 4.40 ms |
+| Clouds, Balanced (default) | 11.55 / 13.90 ms | 4.20 / 6.50 ms |
+| Clouds, Still | 36.50 / 41.80 ms | 15.30 / 18.40 ms |
+| Ribbed wreck | 1.90 / 4.30 ms | 1.25 / 3.30 ms |
+| Kelp passage | 1.00 / 2.60 ms | 0.60 / 1.40 ms |
 
-Each cell summarizes 60 draws. The larger image has 2.78 times as many pixels. The cloud median grew by 2.70 times, while the wreck median grew by 1.70 times. The cloud result makes reducing the volume pass resolution worth testing before simplifying silhouettes. Compare moving cloud edges and sun shafts at the target display size before adopting the lower resolution.
+The alpine view retains the same height function, camera and march spacing. For additional shots, pass
+`--time 10` or `--time 20` to the alpine command. The cloud revision changes the density spectrum, sky,
+mountains and light as well as sampling cost. Use the three current presets for a comparison within that
+scene. Interactive is useful while adjusting parameters. Inspect the sun-facing edges and distant clouds
+in Still before committing to a lower budget.
 
 In the offline viewer, select **Adaptive · target 60 fps** or **Adaptive · target 30 fps** to exercise dynamic resolution. The viewer takes the median of 45 displayed-frame intervals and waits longer to increase resolution after a slowdown. These modes are frame-time targets. At the lowest resolution, an expensive shader can still exceed its budget.

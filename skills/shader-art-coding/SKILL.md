@@ -1,12 +1,11 @@
 ---
 name: shader-art-coding
 description: >-
-  Writes, debugs, and art-directs procedural GLSL fragment shaders (Shadertoy mainImage, WebGL2 / GLSL ES 3.00):
-  SDF raymarching, procedural buildings/cities, 2D distance-field graphics, noise / fBm / domain warping, terrain,
-  ocean/coastal water optics, clouds and other volumes, structural color, black hole lensing, vector-field engraving, feedback simulations, PBR lighting, color and tonemapping. Ships a verified GLSL building-block library with a bundler and
-  checker. Use when the user asks for a shader, Shadertoy, GLSL/.frag/.glsl code, a raymarcher, an SDF scene, a
-  procedural texture or generative visual, or wants a shader fixed, optimized, ported or explained. Not for
-  HLSL/Unity ShaderLab or non-graphics GPU compute.
+  Create, debug, optimize, port and explain procedural GLSL fragment shaders for Shadertoy
+  (mainImage) and WebGL2 (GLSL ES 3.00). Use for .frag or .glsl code, SDF raymarching,
+  procedural textures, terrain, water, volumetric clouds, generative graphics, lighting and
+  multipass feedback. Includes a tested shader library, bundler, checker and offline preview.
+  Excludes HLSL, Unity ShaderLab, CSS-only graphics and non-graphics compute tasks.
 license: MIT
 metadata:
   hermes:
@@ -22,28 +21,47 @@ metadata:
 
 # Shader Art Coding
 
-Treat shader work as visual engineering: start from the intended image, choose the smallest mathematical model that
-can produce it, build it in inspectable stages, and verify each stage with a debug view.
+Start from the intended image and the target host. For a repair, reproduce the failure with the original
+camera and inputs. For an explanation, trace the relevant function and caller. Preserve the user's interface,
+including existing uniforms and texture bindings, unless a port requires changing them.
 
 ## Workflow
 
-1. **Target.** State the image: subject, camera and framing, dominant forms, materials, light, motion.
-2. **Route.** Look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Search the README by subject or effect and open the shader linked from the closest preview. Check its entry point, uniforms and dependencies against the target host. If the catalog is unavailable or lacks a match, use [the bundled examples](references/example-selection.md). For help choosing a rendering model, consult `references/subject-routing.md`:
-   2D distance fields (posters, icons, patterns), SDF raymarching (objects, characters), heightfield marching
-   (landscapes), volume integration (clouds, smoke, fire). For optical mechanisms, orbital light paths,
-   vector-field prints or evolving patterns, use `references/research-studies.md` to select the representation
-   and a visible test of its behavior.
-3. **Assemble from the library.** Find building blocks with `python3 scripts/glsl_tools.py search <words>` or
-   `references/library-index.md`, and call them by name. Do not paste or re-derive library code; it is tested.
-   Run `python3 scripts/glsl_tools.py examples <exactName>` to locate direct calls and debug views. Use `rg -n -w <symbol>` within the relevant world directory for host-side callers.
-4. **First image fast.** Coordinates, background, one primitive, one light. Then add the debug views.
-5. **Refine in order:** proportions, composition, material separation, lighting, atmosphere, color, antialiasing,
-   performance.
-6. **Bundle and check.** `python3 scripts/glsl_tools.py bundle shader.glsl -o out.glsl` inlines exactly the
-   functions used. `python3 scripts/glsl_tools.py check out.glsl` lints it and compiles it with glslangValidator
-   when installed. Fix every error, then deliver `out.glsl`.
+1. **Choose a representation.** For a new visual, identify its subject, framing, material, lighting and motion.
+   Look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Match a
+   preview by subject, then check the source, license, uniforms and dependencies. For offline work, diagnostics
+   or a missing match, use [the bundled examples](references/example-selection.md).
+2. **Find the working code.** Run `python3 scripts/glsl_tools.py search <words>` and
+   `python3 scripts/glsl_tools.py examples <exactName>` from this skill's directory. Read the closest
+   implementation and its actual debug branches. Call the library helpers by name.
+3. **Render early.** Establish aspect ratio, silhouette and lighting first. Inspect a diagnostic for the
+   changed feature, then check the final image at the target resolution. Compare multiple frames for motion,
+   including resets and camera cuts for history effects.
+4. **Measure changes.** For performance work, fix camera, time, resolution and quality. Warm up each version,
+   compare median and p95 frame time, and check the same views for lost detail or shimmer. Identify the GPU,
+   pass and timing method. Report any check you could not run.
 
-Run the scripts from this skill's directory. They need only Python 3.
+## Validate and preview
+
+For a single Shadertoy image pass, run these commands from the installed skill folder with paths to your working files.
+Keep the editable source separate from the output.
+
+```sh
+python3 scripts/glsl_tools.py bundle shader.glsl -o out.glsl
+python3 scripts/glsl_tools.py check out.glsl --standalone
+python3 scripts/build_viewer.py preview.html --shader out.glsl
+```
+
+The scripts use Python 3's standard library. The checker injects the Shadertoy host wrapper. `--standalone`
+prevents it from silently adding missing library functions. Without glslangValidator it only lints.
+Add `--require-compiler` when compilation is required. Use `--variants` to compile all combinations of
+the annotated presets and defaults. Fix errors before delivery.
+
+Open the HTML in a WebGL2 browser. Try `preview.html?paused=1&mode=2` for the normal view if defined.
+Use `// @render time=4.0` to choose the initial time. Pair `#define QUALITY 2 // 1 fast | 2 balanced | 3 detailed` with separate
+`// @variant QUALITY=1` and `// @variant QUALITY=3` lines to enable a preset selector.
+The single-file preview has no external textures or feedback. For the bundled multipass studies run
+`python3 scripts/build_viewer.py studies.html` and trace the writer, sampler and first frame after reset.
 
 ## Conventions
 
@@ -59,14 +77,15 @@ Run the scripts from this skill's directory. They need only Python 3.
 - **Distances:** respect the `@exact` / `@bound` / `@approx` tags. If a deformation pushes Lipschitz above 1,
   divide the distance or lower the `stepScale` of `raymarch`.
 
-## Hard rules (these break Shadertoy/WebGL)
+## Shadertoy and portability checks
 
-- No `#version` line, no custom uniforms, no `gl_FragColor` / `texture2D` / `iGlobalTime`.
+- For Shadertoy, omit `#version`, custom uniforms, `gl_FragColor`, `texture2D` and `iGlobalTime`.
+  A standalone WebGL2 fragment shader needs its own version, precision, uniforms, output and `main` wrapper.
 - No `?:` on structs. Use `vec2(distance, id)` or `if`.
 - Write float literals: `2.0 * PI`, `clamp(x, 0.0, 1.0)`.
-- No `fract(sin(...) * 43758.5453)` hashes. Use `hash12` / `hash22` / `hash33` (integer PCG). Replace them even
-  when porting with "keep the look": the sine hash's exact pattern already differs between GPUs, and a PCG hash on
-  the same integer cell ids gives the noise the same look. `check` reports a sine hash as an error.
+- Prefer `hash12`, `hash22` or `hash33` on integer cell IDs. The checker rejects sine hashes.
+  When porting, compare density and contrast because changing the hash changes individual features.
+- Keep `smoothstep` edges increasing. Use `1.0 - smoothstep(lo, hi, x)` for a falling ramp.
 - Guard NaN sources: `atan(0, 0)`, `pow` of negatives, `sqrt` of negatives, `normalize(vec3(0))`.
 - Keep `dFdx` / `fwidth` out of non-uniform branches and loops, or use an explicit pixel size.
 
@@ -97,36 +116,11 @@ Read only what the task needs:
 | `references/formula-code-couples-terrain.md` | heightfields, density fields, accumulation, atmosphere |
 | `references/formula-code-couples-materials.md` | masks, palettes, lighting terms, polish, motion |
 
-[Choose examples and visual checks](references/example-selection.md) across the complete template and multipass collection.
-For a creation or redesign, open the closest implementation. For a repair, compare the failing stage with its working counterpart.
-For an explanation, trace the relevant function and its caller. For a performance request, compare the same view and settings before and after.
-Use supplementary examples for specific features and check the assumptions they share with the primary example.
-For combinations, the guide includes worked inlet, engraved emblem, cached forest and translucent swimmer examples.
-Read the actual debug branches and use the test that isolates the feature being changed. For persistent state, trace
-the writer, the sampler, and the first frame after reset. For a visual deliverable, inspect a render at the requested size and a diagnostic that exposes the main failure mode.
-Report the example used, what you adapted and what you observed. Identify any check you could not run.
+## Delivery
 
-For two-pass requests deliver both buffers and their channel bindings. Build the offline viewer with
-`scripts/build_viewer.py` to review motion and diagnostic views.
-
-## Output expectations
-
-When writing a shader:
-
-- Deliver the bundled, paste-ready Shadertoy code with `mainImage(out vec4 fragColor, in vec2 fragCoord)`.
-- Avoid textures unless the user provides them.
-- Include `DEBUG_MODE` switches and name the art controls as constants at the top.
-- End with a short tuning guide: which constants control scale, softness, color, light and motion.
-- Say whether the shader was compile-checked, and how.
-- For buildings/terrain/water, separate implemented features from engine-side upgrades. Do not call a heightfield
-  a cave generator, a material window a modeled recess, or a procedural foam/caustic mask a fluid/light simulation.
-- For quality requests, state the target and budget, expose presets/debug views, and inspect rendered output.
-  Annotate important template presets with `// @variant QUALITY=3` (or another defined integer macro) so CI compiles
-  and renders them. Preserve horizon/shore contact and temporal filtering before adding detail.
-
-When improving an existing shader:
-
-- Identify its rendering model and bottlenecks.
-- Preserve its intent and interface.
-- Fix correctness first, then readability, visual quality and speed.
-- Call out risky changes (coordinate scale, material ids, loop counts).
+- For Shadertoy, deliver bundled `mainImage(out vec4 fragColor, in vec2 fragCoord)` source. For multipass
+  work include each pass, channel bindings, iteration order, filtering, precision and reset behavior.
+- Keep art controls near the top. Explain which settings change the look or cost and which features are
+  approximations. Identify the source you adapted and any changed coordinates, material IDs or loop limits.
+- Report what you inspected, compile status, visual differences and measured tradeoffs. For a repository
+  template, annotate important quality and debug variants so the harness compiles and renders them.

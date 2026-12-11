@@ -5,7 +5,7 @@ from pathlib import Path
 import glsl_tools as gt
 
 
-def passes():
+def passes(lib=None):
     folder = gt.SKILL_DIR / "multipass/alpine-cache"
     scene = (gt.TEMPLATE_DIR / "alpine-valley.glsl").read_text()
     funcs = {fn.name: fn.text for fn in gt.parse(scene) if fn.kind == "fn"}
@@ -16,7 +16,8 @@ def passes():
     image = scene.replace(height, height.replace("alpineHeight(", "alpineHeightExact(", 1) + "\n" + domain + lookup)
     if image == scene:
         raise ValueError("Could not replace the alpine height function")
-    lib = gt.Library()
+    image = "#define ALPINE_CACHE 1\n" + image
+    lib = lib or gt.Library()
     return {name: gt.bundle_source(lib, src) for name, src in [("buffer-a", bake), ("image", image)]}
 
 

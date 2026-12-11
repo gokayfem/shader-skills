@@ -98,10 +98,26 @@ def sdf_property(lib: gt.Library, name: str, expr: str, dom: float, inside: list
             "allow": allow}
 
 
-def build(save_gallery: bool = False) -> Path:
+def alpine_property(lib: gt.Library) -> dict:
+    """Exercise the actual template bounds at and just below its full-resolution surface."""
+    template = (gt.TEMPLATE_DIR / "alpine-valley.glsl").read_text(encoding="utf-8")
+    funcs = {it.name: it.text for it in gt.parse(template) if it.kind == "fn"}
+    code = "\n".join(funcs[name] for name in ("alpineValleyMask", "alpineCeiling", "alpineMayHit", "alpineHeight"))
+    code += """
+int runTest(vec4 a, vec4 b) {
+    vec2 p = (a.xy - 0.5) * vec2(100.0, 160.0);
+    float h = alpineHeight(p);
+    return h <= 13.45 && alpineMayHit(vec3(p.x, h - 0.001 * b.y, p.y)) ? 0 : 1;
+}
+""" + PROP_MAIN
+    return {"name": "alpine culling retains the full terrain", "allow": {},
+            "code": gt.SHADERTOY_PRELUDE + gt.bundle_source(lib, code, keep_docs=False)}
+
+
+def build(save_gallery: bool = False, templates: list[str] | None = None) -> Path:
     lib = gt.Library()
     units, findings = gt.all_units(lib)
-    tests = []
+    tests = [alpine_property(lib)]
     for spec in props.SDF3:
         tests.append(sdf_property(lib, *spec, dim=3, brute=props.BRUTE.get(spec[0])))
     for spec in props.SDF2:
@@ -111,16 +127,22 @@ def build(save_gallery: bool = False) -> Path:
         tests.append({"name": name, "code": gt.SHADERTOY_PRELUDE + gt.bundle_source(lib, src, keep_docs=False),
                       "allow": allow})
     renders = []
-    for tpl in sorted(gt.TEMPLATE_DIR.glob("*.glsl")):
+    paths = sorted(gt.TEMPLATE_DIR.glob("*.glsl"))
+    missing = set(templates or []) - {tpl.stem for tpl in paths}
+    if missing:
+        raise SystemExit("Unknown template(s): " + ", ".join(sorted(missing)))
+    for tpl in paths:
+        if templates and tpl.stem not in templates:
+            continue
         src = tpl.read_text(encoding="utf-8")
         m = re.search(r"//\s*@render\s+time=([\d.]+)", src)
         renders.append({"name": tpl.stem, "time": float(m.group(1)) if m else 2.0,
-                        "code": gt.SHADERTOY_PRELUDE + gt.bundle_source(lib, src, keep_docs=False) + gt.MAIN_COMPLETE})
+                        "code": units[f"templates/{tpl.name}"]})
         # Explicit template presets/debug views are compiled AND rendered in CI. Keep them out of the gallery;
         # they are diagnostic variants, not additional public examples.
-        for variant_name, variant in gt.template_variants(src):
+        for variant_name, _ in gt.template_variants(src):
             name = f"{tpl.stem}--{variant_name}"
-            code = gt.SHADERTOY_PRELUDE + gt.bundle_source(lib, variant, keep_docs=False) + gt.MAIN_COMPLETE
+            code = units[f"templates/{name}"]
             renders.append({"name": name, "time": float(m.group(1)) if m else 2.0,
                             "code": code, "diagnostic": True})
     data = {"units": units, "tests": tests, "renders": renders, "save": save_gallery,

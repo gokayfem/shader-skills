@@ -3,10 +3,16 @@ const canvas = element('view');
 const gl = canvas.getContext('webgl2', {antialias:false, preserveDrawingBuffer:true});
 const title = name => name.split('-').map(word=>word[0].toUpperCase()+word.slice(1)).join(' ');
 const urlParams=new URLSearchParams(location.search);
+const quality = element('quality');
 const menu = element('scene'), modes = element('mode'), pathSelect = element('path');
-for (const name of Object.keys(DATA.scenes).sort()) menu.add(new Option(title(name),name));
-const requestedScene=urlParams.get('scene')||location.hash.slice(1);
-menu.value = Object.hasOwn(DATA.scenes,requestedScene) ? requestedScene : 'lensed-disk';
+for (const name of Object.keys(DATA.scenes).sort()) menu.add(new Option(DATA.scenes[name].title||title(name),name));
+const requestedScene=location.hash.slice(1)||urlParams.get('scene');
+menu.value = Object.hasOwn(DATA.scenes,requestedScene) ? requestedScene :
+    (DATA.scenes['lensed-disk'] ? 'lensed-disk' : menu.options[0].value);
+if(menu.options.length===1) {
+    menu.parentElement.hidden=true;
+    document.title=element('heading').textContent=menu.options[0].text;
+}
 let image, buffer, targets=[], passes=[], pipelineTargets={}, simTime=0, simAccum=0, frame=0, time=0, simClock=0, simStep=0, playing=urlParams.get('paused')!=='1', previous=0, nextFrame=0;
 const CONTACT_FIXED_DT=1/60;
 let mouse=[0,0,0,0], scene, vs, duct=null, terrainRenderer=null, terrainDrag=null;
@@ -15,7 +21,20 @@ let baseSeed=1337, historyReset=true, lastDt=1/60, lastCut=true;
 let currentState=null, prevState=null;
 const adaptiveWidths=[320,480,640,800,960,1280];
 let cadence=[], fastWindows=0, recoveryWindows=2;
+let fpsFrames=0, fpsElapsed=0;
+function resetFps(){
+    fpsFrames=0; fpsElapsed=0; element('fps').value='';
+}
+function recordFrame(ms){
+    if(document.hidden || ms<=0 || ms>=1000){resetFps();return;}
+    fpsFrames++; fpsElapsed+=ms;
+    if(fpsElapsed>=750){
+        element('fps').value=Math.round(1000*fpsFrames/fpsElapsed)+' fps';
+        fpsFrames=0; fpsElapsed=0;
+    }
+}
 function resetCadence() {
+    resetFps();
     cadence=[]; fastWindows=0; recoveryWindows=2;
 }
 
@@ -151,6 +170,7 @@ function resizeOutput(width, height=Math.round(width*9/16)) {
     } else if (scene?.kind==='temporal' && temporalTargets) {
         allocTemporalTargets(canvas.width,canvas.height);
         resetTemporalHistory();
+        if(!playing) advanceTemporal(1,true,1/60);
     } else if (scene?.kind==='custom' && customInstance) {
         customInstance.resize?.(canvas.width,canvas.height);
         historyReset=true;
@@ -183,6 +203,7 @@ function trackCadence(interval) {
 
 // name, label, minimum, maximum, default, increment. Turn just these named constants into live uniforms.
 const knobs={
+    'volumetric-clouds':[['COVERAGE','Cloud cover',0,1,0.48,0.01],['DENSITY','Extinction',0,32,18,0.5],['WIND','Wind speed',0,0.2,0.06,0.005],['EXPOSURE','Exposure',0.25,2.5,1,0.05]],
     'patinated-brass':[['SHUFFLE','Stochastic grain',0,1,1,1]],
     'curled-leaf':[['LAMP_ANGLE','Lamp angle',-3.15,3.15,0,0.05],['LAMP_POWER','Lamp intensity',0.5,5,2.2,0.1],['CAMERA_ARC','Camera orbit',-3.12,3.12,0.72,0.04]],
     'curled-leaf-transfer':[['LAMP_ANGLE','Lamp angle',-3.15,3.15,0,0.05],['LAMP_POWER','Lamp intensity',0.5,5,2.2,0.1],['CAMERA_ARC','Camera orbit',-3.12,3.12,0.72,0.04],['SH_WINDOW','SH window',0.5,1,1,0.02]],
@@ -276,7 +297,8 @@ function refreshTransfer(){
 }
 function displaySource(){
     const src=useTransfer()?scene.cachedImage:scene.image;
-    return src.replace(/(#define\s+DEBUG_MODE\s+)\d+/,(_,prefix)=>prefix+modes.value);
+    const preset=scene.levels ? src.replace(/^(\s*#define\s+QUALITY\s+)\d+/m,(_,prefix)=>prefix+quality.value) : src;
+    return preset.replace(/^(\s*#define\s+DEBUG_MODE\s+)\d+/m,(_,prefix)=>prefix+modes.value);
 }
 function controls(){
     parameters={};
@@ -324,23 +346,33 @@ function compile(type, code) {
     }
     return shader;
 }
-function link(source,preserveAlpha=false,viewerHost=false) {
-    for(const name of Object.keys(parameters)) {
-        const declaration=new RegExp('const\\s+float\\s+'+name+'\\s*=\\s*[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?\\s*;');
-        source=source.replace(declaration,'uniform float '+name+';');
+function applyControls(source,live) {
+    for(const [name,value] of Object.entries(parameters)) {
+        const declaration=new RegExp('^([ \t]*)const\\s+float\\s+'+name+'\\s*=\\s*[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?\\s*;','m');
+        const literal=Number.isInteger(value)?value.toFixed(1):String(value);
+        source=source.replace(declaration,(_,indent)=>indent+(live?'uniform float '+name+';':'const float '+name+' = '+literal+';'));
     }
+    return source;
+}
+function link(source,preserveAlpha=false,viewerHost=false) {
+    source=applyControls(source,true);
     const prelude=viewerHost?DATA.prelude.replace('#version 300 es','#version 300 es\n#define VIEWER_HOST 1'):DATA.prelude;
-    const p=gl.createProgram(), fs=compile(gl.FRAGMENT_SHADER,prelude+source+(preserveAlpha?"\nvoid main(){mainImage(st_FragColor,gl_FragCoord.xy);}":DATA.main));
+    const fs=compile(gl.FRAGMENT_SHADER,prelude+source+(preserveAlpha?"\nvoid main(){mainImage(st_FragColor,gl_FragCoord.xy);}":DATA.main));
+    const p=gl.createProgram();
     gl.attachShader(p,vs); gl.attachShader(p,fs); gl.linkProgram(p); gl.deleteShader(fs);
     if (!gl.getProgramParameter(p,gl.LINK_STATUS)) {
         const message=gl.getProgramInfoLog(p); gl.deleteProgram(p); throw Error(message);
     }
     const loc = name=>gl.getUniformLocation(p,name);
+    // Sampler units stay fixed for the lifetime of the program.
+    const ch=[0,1,2,3].map(i=>loc('iChannel'+i));
+    gl.useProgram(p);
+    ch.forEach((location,i)=>{if(location) gl.uniform1i(location,i);});
     return {
-        p, knobs:Object.keys(parameters).map(k=>[k,loc(k)]),
+        p, knobs:Object.keys(parameters).map(k=>[k,loc(k)]).filter(([,location])=>location),
         res:loc('iResolution'), frame:loc('iFrame'), time:loc('iTime'), mouse:loc('iMouse'),
         dt:loc('iTimeDelta'), chRes:loc('iChannelResolution'),
-        ch:[loc('iChannel0'),loc('iChannel1'),loc('iChannel2'),loc('iChannel3')],
+        ch, sizes:new Float32Array(12),
         uCamPos:loc('uCamPos'), uCamTarget:loc('uCamTarget'), uCamMat:loc('uCamMat'), uCamFocal:loc('uCamFocal'), uViewProj:loc('uViewProj'),
         uPrevCamPos:loc('uPrevCamPos'), uPrevCamTarget:loc('uPrevCamTarget'), uPrevCamMat:loc('uPrevCamMat'), uPrevCamFocal:loc('uPrevCamFocal'), uPrevViewProj:loc('uPrevViewProj'),
         uCut:loc('uCut'), uWindActive:loc('uWindActive'), uAnimTime:loc('uAnimTime'), uPrevAnimTime:loc('uPrevAnimTime'),
@@ -372,21 +404,8 @@ function drawPass(shader,destination,channels,stepIndex,simTimeVal,simDtVal) {
     const w=destination?.w??canvas.width, h=destination?.h??canvas.height;
     gl.bindFramebuffer(gl.FRAMEBUFFER,destination?.fb??null);
     gl.viewport(0,0,w,h); gl.useProgram(shader.p);
-    const resArray=new Float32Array(12);
-    for(let i=0;i<4;i++){
-        gl.activeTexture(gl.TEXTURE0+i);
-        const texObj=channels?.[i]??null;
-        if(texObj){
-            gl.bindTexture(gl.TEXTURE_2D,texObj.tex);
-            resArray[i*3]=texObj.w; resArray[i*3+1]=texObj.h; resArray[i*3+2]=1;
-        } else {
-            gl.bindTexture(gl.TEXTURE_2D,null);
-        }
-        if(shader.ch[i]) gl.uniform1i(shader.ch[i],i);
-    }
-    gl.activeTexture(gl.TEXTURE0);
-    if(shader.chRes) gl.uniform3fv(shader.chRes,resArray);
-    for(const [name,location] of shader.knobs) if(location) gl.uniform1f(location,parameters[name]);
+    bindChannels(shader,channels);
+    for(const [name,location] of shader.knobs) gl.uniform1f(location,parameters[name]);
     if(shader.res) gl.uniform3f(shader.res,w,h,1);
     if(shader.time) gl.uniform1f(shader.time,simTimeVal);
     if(shader.dt) gl.uniform1f(shader.dt,simDtVal);
@@ -439,24 +458,33 @@ function solveSaltMarshScene() {
         element('hint').textContent='FAILED seed #'+seed+' ['+f.constraint+'] at cell ('+f.failingCell.col+','+f.failingCell.row+'): '+f.reason;
     }
 }
+function bindChannels(shader,channels) {
+    const array=Array.isArray(channels);
+    if(shader.chRes) shader.sizes.fill(0);
+    for(let i=0;i<4;i++) {
+        const t=array?channels[i]:(i===0?channels:null);
+        if(shader.ch[i]) {
+            gl.activeTexture(gl.TEXTURE0+i);
+            gl.bindTexture(gl.TEXTURE_2D,t?.tex??t??null);
+        }
+        if(shader.chRes && t) {
+            shader.sizes[3*i]=t.w??0;
+            shader.sizes[3*i+1]=t.h??0;
+            shader.sizes[3*i+2]=1;
+        }
+    }
+    if(shader.ch[1]||shader.ch[2]||shader.ch[3]) gl.activeTexture(gl.TEXTURE0);
+    if(shader.chRes) gl.uniform3fv(shader.chRes,shader.sizes);
+}
 function draw(shader,destination,texture,index) {
     const w=destination?.w??canvas.width, h=destination?.h??canvas.height;
     gl.bindFramebuffer(gl.FRAMEBUFFER,destination?.fb??null);
     gl.viewport(0,0,w,h); gl.useProgram(shader.p);
-    const channels=Array.isArray(texture)?texture:[texture];
-    const sizes=new Float32Array(12);
-    for(let i=0;i<4;i++) {
-        const t=channels[i];
-        gl.activeTexture(gl.TEXTURE0+i);
-        gl.bindTexture(gl.TEXTURE_2D,t?.tex??t??null);
-        gl.uniform1i(shader.ch[i],i);
-        if(t){sizes[3*i]=t.w??0;sizes[3*i+1]=t.h??0;sizes[3*i+2]=1;}
-    }
-    gl.activeTexture(gl.TEXTURE0);
-    if(shader.chRes) gl.uniform3fv(shader.chRes,sizes);
+    bindChannels(shader,texture);
     for(const [name,location] of shader.knobs) gl.uniform1f(location,parameters[name]);
     if(shader.res) gl.uniform3f(shader.res,w,h,1);
     if(shader.time) gl.uniform1f(shader.time,time);
+    if(shader.dt) gl.uniform1f(shader.dt,lastDt);
     if(shader.frame) gl.uniform1i(shader.frame,index);
     if(shader.mouse) gl.uniform4f(shader.mouse,mouse[0]*w,mouse[1]*h,mouse[2]*w,mouse[3]*h);
     bindTemporalUniforms(shader, currentState);
@@ -582,13 +610,13 @@ function show() {
         customInstance.render(st);
     } else if(scene.kind==='temporal' && temporalTargets) {
         if(!currentState) updateFrameState(lastDt,false);
-        draw(image,null,[temporalTargets.c[0].tex, temporalTargets.a[0].tex, temporalTargets.b[0].tex, temporalTargets.a[1].tex],frame);
+        draw(image,null,[temporalTargets.c[0], temporalTargets.a[0], temporalTargets.b[0], temporalTargets.a[1]],frame);
     } else if(scene.kind==='salt-marsh' && targets.length>=2) {
         draw(image,null,targets,frame);
     } else if(scene.kind==='fluid' && duct) {
         draw(image,null,[duct.dye[0],duct.vel[0],duct.diag,duct.maskLevels[0]],frame);
     } else {
-        draw(image,null,targets.length?targets[0].tex:null,frame);
+        draw(image,null,targets[0]??null,frame);
     }
     element('clock').value=['simulation','contact','fluid'].includes(scene.kind) ? 'Step '+frame : time.toFixed(1)+' s';
 }
@@ -620,13 +648,13 @@ function advanceSimulation(steps, dtOverride) {
     for(let i=0;i<steps;i++) {
         if(scene.kind==='contact'){
             time=simStep*CONTACT_FIXED_DT;
-            draw(buffer,targets[1],targets[0].tex,simStep);
+            draw(buffer,targets[1],targets[0],simStep);
             simStep++;
             frame=simStep;
             simClock=Math.max(0,simStep-1)*CONTACT_FIXED_DT;
             time=Math.max(0,simStep-1)*CONTACT_FIXED_DT;
         } else {
-            draw(buffer,targets[1],targets[0].tex,frame++);
+            draw(buffer,targets[1],targets[0],frame++);
         }
         targets.reverse();
     }
@@ -646,11 +674,11 @@ function resetTemporalHistory() {
 function advanceTemporal(steps, forceCut=false, dt=lastDt) {
     for(let i=0;i<steps;i++) {
         const st=updateFrameState(dt, forceCut);
-        draw(temporalPasses.a, temporalTargets.a[1], temporalTargets.a[0].tex, frame);
+        draw(temporalPasses.a, temporalTargets.a[1], temporalTargets.a[0], frame);
         temporalTargets.a.reverse();
-        draw(temporalPasses.b, temporalTargets.b[1], [temporalTargets.a[0].tex, temporalTargets.a[1].tex], frame);
+        draw(temporalPasses.b, temporalTargets.b[1], [temporalTargets.a[0], temporalTargets.a[1]], frame);
         temporalTargets.b.reverse();
-        draw(temporalPasses.c, temporalTargets.c[1], [temporalTargets.a[0].tex, temporalTargets.c[0].tex, temporalTargets.b[0].tex, temporalTargets.a[1].tex], frame);
+        draw(temporalPasses.c, temporalTargets.c[1], [temporalTargets.a[0], temporalTargets.c[0], temporalTargets.b[0], temporalTargets.a[1]], frame);
         temporalTargets.c.reverse();
         forceCut=false;
         if(i+1<steps){frame++; time+=dt;}
@@ -705,7 +733,7 @@ function readContactField() {
 }
 function solveRoom() {
     for(let bounce=0;bounce<4;bounce++){
-        draw(buffer,targets[1],targets[0].tex,bounce);
+        draw(buffer,targets[1],targets[0],bounce);
         targets.reverse();
     }
 }
@@ -717,12 +745,12 @@ function bakeSdfVolume() {
 function solveJFA() {
     if(scene.kind!=='jfa' || !buffer || targets.length<2) return;
     for(let pass=0;pass<10;pass++){
-        draw(buffer,targets[1],pass===0?null:targets[0].tex,pass);
+        draw(buffer,targets[1],pass===0?null:targets[0],pass);
         targets.reverse();
     }
 }
 function reset() {
-    time=scene.time??0; frame=0; previous=0; prevState=null; historyReset=true; simTime=0; simAccum=0; simClock=0; simStep=0;
+    time=scene.time??0; frame=0; lastDt=1/60; previous=0; prevState=null; historyReset=true; simTime=0; simAccum=0; simClock=0; simStep=0;
     if(scene.kind==='simulation' || scene.kind==='contact') {
         advanceSimulation(1);
     } else if(scene.kind==='pipeline') {
@@ -766,7 +794,7 @@ function disposeScene() {
     prevState=null; currentState=null; historyReset=true;
 }
 function load() {
-    cancelAnimationFrame(nextFrame);
+    cancelAnimationFrame(nextFrame); nextFrame=0;
     if(terrainRenderer){terrainRenderer.dispose();terrainRenderer=null;image=null;terrainDrag=null;}
     destroyDuct();
     for(const pass of passes) gl.deleteProgram(pass.shader.p);
@@ -775,7 +803,13 @@ function load() {
     disposeScene();
     resetCadence();
     scene=DATA.scenes[menu.value];
-    const modeNames=scene.modeNames||diagnosticNames[menu.value]||{};
+    const modeNames=scene.modeNames||diagnosticNames[menu.value]||scene.labels||{};
+    const levels=scene.levels||[];
+    const names=scene.qualityLabels||{1:'Interactive',2:'Balanced',3:'Still'};
+    quality.replaceChildren(...levels.map(n=>new Option(names[n]||'Level '+n,n)));
+    element('qualityLabel').hidden=levels.length<2;
+    const requested=urlParams.has('quality')?Number(urlParams.get('quality')):null;
+    if(levels.length) quality.value=String(levels.includes(requested)?requested:scene.quality);
     modes.replaceChildren(...scene.modes.map(n=>new Option(n===0?'Final':(modeNames[n]??modeNames[String(n)]??'Debug '+n),n)));
     element('modeLabel').hidden=scene.modes.length<2;
     const hasPaths=scene.kind==='temporal'||scene.kind==='custom'||Boolean(scene.paths?.length);
@@ -802,12 +836,13 @@ function load() {
         'fluid':'2D MAC staggered-grid fluid solver with multigrid V-cycle extruded into a 3D glass duct.',
     })[scene.kind] || '';
     element('reuseLabel').hidden=scene.kind!=='transfer';
+    element('source').hidden=Boolean(scene.kind);
     if(scene.kind==='transfer' && !gl.getExtension('EXT_color_buffer_float')){
         element('reuse').checked=false;element('reuse').disabled=true;
     }
     controls();
     const reqMode=urlParams.get('mode');
-    if(reqMode!==null && scene.modes.includes(Number(reqMode))) modes.value=reqMode;
+    if(reqMode!==null && scene.modes.includes(Number(reqMode))) modes.value=String(Number(reqMode));
     if(scene.kind==='mesh-terrain') {
         terrainRenderer=TerrainLOD.createTerrainRenderer(gl,{skyVert:scene.skyVert,skyFrag:scene.skyFrag,terrainVert:scene.vert,terrainFrag:scene.image});
         image={p:terrainRenderer.program};
@@ -821,7 +856,7 @@ function load() {
         if(urlParams.has('debug')) initOpts.debugMode=Number(urlParams.get('debug'));
         terrainRenderer.setState(initOpts);
         syncTerrainUI();
-        mouse=[0,0,0,0]; reset(); nextFrame=requestAnimationFrame(tick);
+        mouse=[0,0,0,0]; reset(); scheduleFrame();
         return;
     }
     if(scene.kind==='custom') {
@@ -892,9 +927,10 @@ function load() {
             }
         }
     }
-    mouse=[0,0,0,0]; reset(); nextFrame=requestAnimationFrame(tick);
+    mouse=[0,0,0,0]; reset(); scheduleFrame();
 }
 function stepOnce(dt=1/60) {
+    lastDt=dt;
     if(scene.kind==='pipeline'){stepPipeline();show();return;}
     if(scene.kind==='contact'){stepDisplay(dt);show();return;}
     if(scene.kind==='fluid'){time+=dt;stepDuct(1);show();return;}
@@ -912,9 +948,24 @@ function stepOnce(dt=1/60) {
     }
     show();
 }
+function scheduleFrame() {
+    if(playing && !nextFrame) nextFrame=requestAnimationFrame(tick);
+}
+function setPlaying(flag) {
+    playing=Boolean(flag);
+    element('step').hidden=playing;
+    element('play').textContent=playing?'Pause':'Play';
+    if(!playing) {
+        cancelAnimationFrame(nextFrame);
+        nextFrame=0;
+        previous=0; resetFps();
+    }
+    scheduleFrame();
+}
 function tick(now) {
+    nextFrame=0;
     if(playing){
-        if(previous) trackCadence(now-previous);
+        if(previous){recordFrame(now-previous);trackCadence(now-previous);}
         const dtRaw=previous?(now-previous)/1000:0;
         if(scene.kind==='pipeline'){
             const clock=scene.clock||{fixedDt:1/60,substepsPerFrame:1,maxFrameDt:0.05};
@@ -932,6 +983,7 @@ function tick(now) {
             stepDisplay(Math.min(dtRaw,0.1));
         } else {
         const dt=previous?Math.min((now-previous)/1000,0.1):1/60;
+        lastDt=dt;
         time+=previous?dt:0;
         if(scene.kind==='simulation') advanceSimulation(5);
         else if(scene.kind==='temporal') { if(previous){frame++; advanceTemporal(1,false,dt);} }
@@ -941,11 +993,12 @@ function tick(now) {
         }
         show();
     }
-    previous=now; nextFrame=requestAnimationFrame(tick);
+    previous=now; scheduleFrame();
 }
 function attempt(fn){try{fn();}catch(err){element('error').textContent=String(err);}}
 menu.onchange=()=>attempt(()=>{location.hash=menu.value;load();});
-modes.onchange=()=>attempt(()=>{
+modes.onchange=quality.onchange=()=>attempt(()=>{
+    resetCadence();
     if(scene.kind==='mesh-terrain'){terrainRenderer.setState({debugMode:Number(modes.value)});show();return;}
     if(scene.kind==='custom') {
         customInstance?.setMode?.(Number(modes.value));
@@ -960,18 +1013,19 @@ element('tMode').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.s
 element('tPreset').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({preset:element('tPreset').value,yawOffset:0,pitchOffset:0,distScale:1,customCamera:null});show();}});
 element('tLight').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({lightMode:Number(element('tLight').value)});show();}});
 element('tFreeze').onchange=()=>attempt(()=>{if(terrainRenderer){terrainRenderer.setState({freezeLOD:element('tFreeze').checked});show();}});
-element('play').onclick=()=>{
-    playing=!playing;element('step').hidden=playing;
-    element('play').textContent=playing?'Pause':'Play';
-};
+element('play').onclick=()=>setPlaying(!playing);
 element('step').onclick=()=>attempt(()=>stepOnce(1/60));
-element('save').onclick=()=>{
-    show();canvas.toBlob(blob=>{
-        if(!blob)return;
-        const url=URL.createObjectURL(blob), link=document.createElement('a');
-        link.href=url;link.download=menu.value+'-'+frame+'.png';link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),5000);
-    },'image/png');
+function download(blob,extension){
+    if(!blob)return;
+    const url=URL.createObjectURL(blob), link=document.createElement('a');
+    link.href=url;link.download=menu.value+'-'+frame+'.'+extension;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+element('save').onclick=()=>{show();canvas.toBlob(blob=>download(blob,'png'),'image/png');};
+element('source').onclick=()=>{
+    // Only single-pass scenes have all of their inputs in one paste-ready file.
+    const source=applyControls(displaySource(),false);
+    download(new Blob([source],{type:'text/plain'}),'glsl');
 };
 element('reset').onclick=()=>attempt(reset);
 element('reuse').onchange=()=>attempt(()=>{
@@ -1015,10 +1069,7 @@ window.VIEWER={
 };
 
 window.VIEWER_API={
-    setPlaying(flag){
-        playing=Boolean(flag);element('step').hidden=playing;
-        element('play').textContent=playing?'Pause':'Play';
-    },
+    setPlaying,
     setTime(t){ time=Number(t); },
     setSeed(s){ baseSeed=Number(s)>>>0; historyReset=true; },
     setPath(p){
@@ -1031,8 +1082,7 @@ window.VIEWER_API={
     },
     setResolution(w,h){
         resizeOutput(Number(w), h!==undefined?Number(h):Math.round(Number(w)*9/16));
-        if(scene.kind==='temporal' && !playing) reset();
-        else show();
+        show();
     },
     setCustomOption(k,v){
         customInstance?.setOption?.(k,v);
@@ -1061,7 +1111,7 @@ window.VIEWER_API={
         const st=currentState;
         return {
             scene:menu.value, kind:scene?.kind||'single', path:currentPath(),
-            frame, time, dt:lastDt, seed:baseSeed, frameSeed:st?.frameSeed??frameSeedFor(frame),
+            frame, time, quality:scene.levels?Number(quality.value):null, dt:lastDt, seed:baseSeed, frameSeed:st?.frameSeed??frameSeedFor(frame),
             cut:lastCut, width:canvas.width, height:canvas.height, mode:Number(modes.value||0),
             camera:st?.camera??null, prevCamera:st?.prevCamera??null,
             customStats:customInstance?.getStats?.()??null

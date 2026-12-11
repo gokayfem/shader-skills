@@ -10,7 +10,9 @@ template renders without NaNs or a black frame.
 
 from __future__ import annotations
 
+import argparse
 import json
+import re
 import sys
 import threading
 from pathlib import Path
@@ -23,13 +25,18 @@ import serve  # noqa: E402
 
 
 def main() -> int:
-    save = "--save-gallery" in sys.argv
-    benchmark = int("--benchmark" in sys.argv)
-    size = "320x180"
-    if "--size" in sys.argv:
-        size = sys.argv[sys.argv.index("--size") + 1]
-    width, height = (int(v) for v in size.split("x"))
-    build_harness.build(save_gallery=save)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--save-gallery", action="store_true", help="write successful beauty renders to gallery/")
+    parser.add_argument("--benchmark", action="store_true", help="time seven warm draws of each beauty render")
+    parser.add_argument("--size", help="WIDTHxHEIGHT, default 320x180 or 640x360 when saving")
+    parser.add_argument("--template", action="append", help="render only this template and its variants (repeatable)")
+    args = parser.parse_args()
+    size = args.size or ("640x360" if args.save_gallery else "320x180")
+    if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", size):
+        parser.error("--size must be positive WIDTHxHEIGHT")
+    width, height = map(int, size.split("x"))
+    benchmark = int(args.benchmark)
+    build_harness.build(save_gallery=args.save_gallery, templates=args.template)
 
     try:
         server = serve.serve(8799)
@@ -68,6 +75,8 @@ def main() -> int:
         timing = render.get("stats", {}).get("warmMedianMs")
         if timing is not None:
             print(f"{render['name']}: {timing:.2f} ms warm median at {width}x{height}")
+    if not results["floatReadback"]:
+        print("WARNING: 8-bit readback cannot detect NaNs or values outside [0,1]")
     if results.get("fatal"):
         print("FATAL:", results["fatal"])
         return 1

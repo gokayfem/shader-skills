@@ -13,10 +13,23 @@ const int ALPINE_TRACE_STEPS=320;
 
 float alpineValleyMask(float x) { return 1.0-exp(-0.085*x*x); }
 
-// The unit-gradient corner dots are bounded by sqrt(2); quintic interpolation is convex.
-// Thus |fbm| < 2, |erodedFbm| < 2*sqrt(2), and ridgedFbm <= 1. With the height
-// coefficients below, 0.31 + 23*valley bounds the full terrain before evaluating noise.
-float alpineCeiling(float x) { return 0.31 + 23.0 * alpineValleyMask(x); }
+// For each axis, quintic corner weights give mean squared offset <= f*(1-f) <= 1/4.
+// Unit gradients thus bound |gradientNoise| by sqrt(1/2). Six eroded octaves sum to
+// at most 1.393, while |fbm| and ridgedFbm stay below 1. Round bounds outward.
+float alpineCeiling(float x) { return 0.25 + 13.2 * alpineValleyMask(x); }
+
+bool alpineMayHit(vec3 p) {
+#ifdef ALPINE_CACHE
+    // A bilinear height lookup is cheap and can span either side of the procedural bound.
+    return true;
+#else
+    if (p.y > alpineCeiling(p.x)) return false;
+    // The last four eroded octaves contribute at most sqrt(1/2) * (1/4 + ... + 1/32).
+    // Reject air after two bands, before computing the 17-band terrain.
+    float low = erodedFbm(p.xz * vec2(0.30, 0.25) + vec2(2.0, 7.0), 2);
+    return p.y <= 0.25 + (7.3 + 5.58 * low) * alpineValleyMask(p.x);
+#endif
+}
 
 float alpineHeight(vec2 p) {
     float valley=alpineValleyMask(p.x);
@@ -35,8 +48,8 @@ vec3 traceAlpine(vec3 ro,vec3 rd) {
     float t=0.02,previous=0.0;
     for(int i=0;i<ALPINE_TRACE_STEPS;i++) {
         vec3 p=ro+rd*t;
-        if (rd.y >= 0.0 && p.y > 23.31) break;
-        if (p.y <= alpineCeiling(p.x) && p.y < alpineHeight(p.xz)) {
+        if (rd.y >= 0.0 && p.y > 13.45) break;
+        if (alpineMayHit(p) && p.y < alpineHeight(p.xz)) {
             float lo=previous,hi=t;
             for(int j=0;j<10;j++) {
                 float mid=0.5*(lo+hi);

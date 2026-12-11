@@ -302,6 +302,8 @@ def self_tests() -> None:
     ran_rx = grader_regex("sdf-still-life", "ran-check")
     bash = lambda cmd: compact({"command": cmd, "description": "Check the shader"})  # noqa: E731
     expect("ran-check on a relative check", ran_rx, bash("python3 scripts/glsl_tools.py check out.glsl"), True)
+    expect("ran-check on standalone verification", ran_rx,
+           bash("python3 scripts/glsl_tools.py check --standalone --variants --require-compiler final.glsl"), True)
     expect("ran-check on a quoted absolute check", ran_rx,
            bash('cd /p/skills/shader-art-coding && python3 "scripts/glsl_tools.py" check "/w/final.glsl"'), True)
     expect("ran-check on the library self-check", ran_rx, bash("python3 scripts/glsl_tools.py check"), False)

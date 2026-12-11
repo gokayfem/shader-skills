@@ -28,11 +28,13 @@ vec2 iSphere(vec3 ro, vec3 rd, vec3 c, float r) {
 /// Returns vec2(tNear, tFar), or vec2(-1) on a miss. Works when the ray starts inside (tNear < 0 < tFar).
 /// @use bounding boxes for raymarching, glass cubes, rooms
 vec2 iBox(vec3 ro, vec3 rd, vec3 b) {
-    vec3 m = 1.0 / rd;
-    vec3 n = m * ro;
-    vec3 k = abs(m) * b;
-    vec3 t1 = -n - k;
-    vec3 t2 = -n + k;
+    // Parallel rays on a face are inside that slab. Avoid 0 * infinity at its boundary.
+    bvec3 parallel = equal(rd, vec3(0.0));
+    if (any(greaterThan(mix(vec3(0.0), abs(ro), parallel), b))) return vec2(-1.0);
+    vec3 inv = 1.0 / mix(rd, vec3(1.0), parallel);
+    vec3 lo = (-b - ro) * inv, hi = (b - ro) * inv;
+    vec3 t1 = mix(min(lo, hi), vec3(-1e30), parallel);
+    vec3 t2 = mix(max(lo, hi), vec3(1e30), parallel);
     float tN = max(max(t1.x, t1.y), t1.z);
     float tF = min(min(t2.x, t2.y), t2.z);
     if (tN > tF || tF < 0.0) return vec2(-1.0);

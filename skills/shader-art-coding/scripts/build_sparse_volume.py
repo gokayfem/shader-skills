@@ -5,7 +5,7 @@ from pathlib import Path
 import glsl_tools as gt
 
 
-def passes():
+def passes(lib=None):
     folder = gt.SKILL_DIR / "multipass/sparse-volume-grid"
     scene = (gt.TEMPLATE_DIR / "sparse-fog-transport.glsl").read_text(encoding="utf-8")
     items = gt.parse(scene)
@@ -34,7 +34,7 @@ def passes():
     if marker not in image:
         raise ValueError("Could not find sunShaftProfile anchor in sparse-fog-transport.glsl")
     image = image.replace(marker, domain + "\n" + lookup + "\n" + marker, 1)
-    lib = gt.Library()
+    lib = lib or gt.Library()
     return {name: gt.bundle_source(lib, src) for name, src in [("buffer-a", bake), ("image", image)]}
 
 

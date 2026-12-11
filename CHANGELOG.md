@@ -3,6 +3,13 @@
 Published versions and downloadable packages are available on
 [GitHub Releases](https://github.com/gokayfem/shader-skills/releases).
 
+## Unreleased
+
+- Preview your own image shader offline with `build_viewer.py --shader`. The gallery can compare quality presets, show frame rate and export single-pass GLSL with the current controls.
+- Golden-hour clouds demonstrate filtered 3D noise and three view/light budgets. The alpine trace rejects empty space before evaluating the full height field.
+- Volume integration preserves light in transparent channels. Height fog handles zero falloff, box intersections handle parallel rays and empty noise spectra return zero.
+- The checker validates assembled multipass stages and batches compiler work. Use `check --standalone` to test paste-ready shaders and `--require-compiler` to enforce compilation.
+
 ## [3.0.0] — 2026-11-19
 
 - Patinated Brass demonstrates stochastic material tiling and engraved patina. Woodland Edge uses stream proximity and canopy cover to distribute vegetation.

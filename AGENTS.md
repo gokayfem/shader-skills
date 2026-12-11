@@ -9,11 +9,11 @@ skill rather than develop it, see the README.
 skills/shader-art-coding/      the skill (this is what gets installed)
   SKILL.md                     entry point: workflow, conventions, hard rules, reference routing
   glsl/                        building-block library, one module per file (see MODULE_ORDER in glsl_tools.py)
-  multipass/                   source for the feedback simulation and cached terrain example
+  multipass/                   feedback, cached terrain, transport, fluids and custom renderers
   viewer/                      reusable standalone WebGL2 viewer host
   templates/                   complete shaders written against the library (rendered in gallery/)
   references/                  guides and formula-code couples; library-index.md is generated
-  scripts/glsl_tools.py        search | bundle | check | index  (stdlib Python only)
+  scripts/glsl_tools.py        search | examples | bundle | check | index  (stdlib Python only)
 tests/                         GPU property tests and the WebGL2 harness
 evals/                         `claude plugin eval` suite: skill vs no skill (paid to run; see evals/README.md)
 gallery/                       rendered PNGs and paste-ready bundled shaders for each template (generated)
@@ -30,6 +30,8 @@ python3 tests/build_gallery.py                                         # regener
 python3 tests/build_harness.py && python3 tests/serve.py               # WebGL2 checks: open /build/harness.html
 python3 tests/build_harness.py --save-gallery                          # same, and rewrite gallery/*.png
 python3 tests/run_webgl.py                                             # headless WebGL2 checks (needs playwright)
+python3 tests/run_webgl.py --template volumetric-clouds --save-gallery --size 960x540
+python3 skills/shader-art-coding/scripts/build_viewer.py build/preview.html --shader gallery/terrain.glsl
 python3 tests/check_viewer.py                                          # offline controls, 2-pass rendering and simulation
 python3 tests/compare_alpine_cache.py                                  # multi-camera timings and image comparisons
 python3 tests/check_evals.py                                           # validate evals/ without running it (free)

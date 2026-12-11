@@ -255,7 +255,7 @@ templates deliberately follow the repo's Shadertoy interface, without custom uni
 | Control | Effect | Starting point / caution |
 |---|---|---|
 | Input frequency | Feature size | Multiply coordinates; larger numbers make smaller features |
-| Octaves | Number of detail bands | 4–6 to start; reduce distant or tiny detail; existing octave helpers expect at least 1 |
+| Octaves | Number of detail bands | 4–6 to start; reduce distant or tiny detail; zero octaves return zero for fBm, turbulence, billow and ridges |
 | Lacunarity | Frequency multiplier per octave | About 2; noninteger values and rotations reduce aligned repetition |
 | Persistence | Amplitude multiplier per octave | About 0.5; larger values add roughness; do not feed negative/nonfinite values |
 | Warp strength | Amount of coordinate displacement | 0 for comparison; about 1–3 for exploration; steep warps need filtering |
@@ -269,6 +269,12 @@ ray-hit branch, estimate surface width from pixel angle × hit distance divided 
 cosine, then multiply by the material frequency. The terrain template applies this separately to snow and grain.
 With eight requested octaves and a footprint of 0.125 cells, only two noise evaluations survive. At 0.5 cells
 the result is the mean. Use this for material detail. Changing the field used for intersections can move a silhouette.
+
+For a volume, use `fbmVolumeLod(q, octaves, footprint)` with all distances in the lattice space of `q`.
+For isotropic scale `s`, start with `s * max(t * pixelAngle, ds)` for distance `t` and ray step `ds`.
+A footprint of 0.5 removes all bands. At zero footprint the result matches `fbm(q, octaves, 2.02, 0.5)`.
+The cloud study deliberately filters less along grazing rays to retain distant form. Verify that choice in
+motion and against the Still preset. The light march has its own step length and footprint.
 
 For normals, account for the input frequency in the chain rule. For raymarching, noise-displaced or warped fields
 are generally not exact SDFs: bound derivatives or use conservative steps. For materials, evaluate colors in linear

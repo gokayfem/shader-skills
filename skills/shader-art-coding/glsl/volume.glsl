@@ -41,12 +41,16 @@ float beerPowder(float d) { return 2.0 * exp(-d) * (1.0 - exp(-2.0 * d)); }
 
 /// One energy-conserving step of volume integration. sigmaT is extinction per unit length (RGB for tinted media),
 /// inScatter is in-scattered radiance at this point (including sigmaS, phase and light), ds is step length.
-/// Accumulates into radiance and transmittance. Stable for dense media, unlike radiance += T * S * ds.
+/// Accumulates into radiance and transmittance. At zero extinction the source contributes inScatter * ds.
 /// @use any raymarched volume: clouds, smoke, fog, fire, nebulae
 void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds) {
-    vec3 stepT = exp(-sigmaT * ds);
-    vec3 integral = (inScatter - inScatter * stepT) / max(sigmaT, vec3(1e-7));
-    radiance += transmittance * integral;
+    vec3 tau = sigmaT * ds;
+    vec3 stepT = exp(-tau);
+    // (1 - exp(-x)) / x loses precision near zero. Use its Taylor limit per channel.
+    vec3 x = min(tau, vec3(0.05));
+    vec3 thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
+    vec3 weight = mix(thin, (1.0 - stepT) / max(tau, vec3(0.05)), step(vec3(0.05), tau));
+    radiance += transmittance * inScatter * (ds * weight);
     transmittance *= stepT;
 }
 
@@ -59,10 +63,13 @@ float distanceFog(float t, float density) { return 1.0 - exp(-t * density); }
 /// @use valley mist, ground fog, layered haze in landscapes
 /// @see https://iquilezles.org/articles/fog/
 float heightFog(vec3 ro, vec3 rd, float t, float a, float b) {
-    float base = a * exp(-ro.y * b);
-    float amount = (abs(rd.y) < 1e-4) ? base * t
-                                       : base * (1.0 - exp(-t * rd.y * b)) / (rd.y * b);
-    return 1.0 - exp(-max(amount, 0.0));
+    if (a <= 0.0 || t <= 0.0) return 0.0;
+    // Integrate from the denser end so the exponential in the ratio never grows.
+    float rise = t * rd.y * b;
+    float x = abs(rise);
+    float mean = x < 0.01 ? 1.0 - x * (0.5 - x / 6.0) : (1.0 - exp(-x)) / x;
+    float peak = a * exp(-ro.y * b - min(rise, 0.0));
+    return 1.0 - exp(-peak * t * mean);
 }
 
 /// Analytic uniform slab transmission exp(-sigmaT * distance) for scalar extinction sigmaT >= 0.
