@@ -41,6 +41,11 @@ including existing uniforms and texture bindings, unless a port requires changin
    compare median and p95 frame time, and check the same views for lost detail or shimmer. Identify the GPU,
    pass and timing method. Report any check you could not run.
 
+For a focused comparison, look up a function signature in [the showcase catalog](showcases/catalog.json).
+Each entry has a baseline and an applied example. Function baselines are new demonstrations. The multipass
+and world comparisons are single-pass adaptations. Check the native host for buffer and simulation behavior.
+Run `python3 scripts/build_showcases.py` in this skill directory to build an offline comparison viewer.
+
 ## Validate and preview
 
 For a single Shadertoy image pass, run these commands from the installed skill folder with paths to your working files.

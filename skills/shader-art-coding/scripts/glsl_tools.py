@@ -3,7 +3,7 @@
 
 Commands (run from anywhere):
   search TERM...        find library functions by name, summary or @use tags ("petal", "noise terrain")
-  examples NAME         locate direct calls in templates and multipass sources, with available debug views
+  examples NAME         locate direct calls in templates, multipass sources and showcases, with available debug views
   bundle SHADER [-o F]  inline exactly the library functions SHADER uses -> paste-ready Shadertoy code
   check [SHADER...]     lint and optionally compile a shader or the whole skill
   check --standalone F  check final Shadertoy source without implicitly filling in missing helpers
@@ -700,6 +700,7 @@ def cmd_examples(lib: Library, name: str) -> int:
     call = re.compile(rf"\b{re.escape(name)}\s*\(")
     matches = 0
     paths = sorted(TEMPLATE_DIR.glob("*.glsl")) + sorted((SKILL_DIR / "multipass").glob("*/*.glsl"))
+    paths += sorted((SKILL_DIR / "showcases").glob("*/*/*.glsl"))
     for path in paths:
         source = path.read_text(encoding="utf-8")
         # Keep newlines so locations still refer to the original source.
@@ -718,7 +719,7 @@ def cmd_examples(lib: Library, name: str) -> int:
                 print("    DEBUG_MODE: " + ", ".join(map(str, modes)))
         matches += 1
     if not matches:
-        print("No direct calls in the shipped template or multipass sources.")
+        print("No direct calls in the shipped examples.")
     return 0
 
 

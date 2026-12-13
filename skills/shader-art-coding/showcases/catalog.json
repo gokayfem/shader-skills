@@ -1,0 +1,2431 @@
+[
+  {
+    "key": "example-patinated-brass",
+    "title": "Patinated Brass",
+    "module": "examples",
+    "source": "showcases/examples/example-patinated-brass/after.glsl",
+    "baseline": "templates/patinated-brass.glsl"
+  },
+  {
+    "key": "example-banded-agate",
+    "title": "Banded Agate",
+    "module": "examples",
+    "source": "showcases/examples/example-banded-agate/after.glsl",
+    "baseline": "templates/banded-agate.glsl"
+  },
+  {
+    "key": "example-coastal-water",
+    "title": "Coastal Water",
+    "module": "examples",
+    "source": "showcases/examples/example-coastal-water/after.glsl",
+    "baseline": "templates/coastal-water.glsl"
+  },
+  {
+    "key": "fn-005-rot2",
+    "title": "mat2 rot2(float a)",
+    "module": "common",
+    "source": "showcases/common/fn-005-rot2/after.glsl",
+    "baseline": "showcases/common/fn-005-rot2/before.glsl"
+  },
+  {
+    "key": "fn-077-sdTorus",
+    "title": "float sdTorus(vec3 p, vec2 t)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-077-sdTorus/after.glsl",
+    "baseline": "showcases/sdf3d/fn-077-sdTorus/before.glsl"
+  },
+  {
+    "key": "example-alpine-valley",
+    "title": "Alpine Valley",
+    "module": "examples",
+    "source": "showcases/examples/example-alpine-valley/after.glsl",
+    "baseline": "templates/alpine-valley.glsl"
+  },
+  {
+    "key": "example-cloudline-forest",
+    "title": "Cloudline Forest",
+    "module": "examples",
+    "source": "showcases/examples/example-cloudline-forest/after.glsl",
+    "baseline": "templates/cloudline-forest.glsl"
+  },
+  {
+    "key": "example-comb-jelly",
+    "title": "Comb Jelly",
+    "module": "examples",
+    "source": "showcases/examples/example-comb-jelly/after.glsl",
+    "baseline": "templates/comb-jelly.glsl"
+  },
+  {
+    "key": "example-curled-leaf",
+    "title": "Curled Leaf",
+    "module": "examples",
+    "source": "showcases/examples/example-curled-leaf/after.glsl",
+    "baseline": "templates/curled-leaf.glsl"
+  },
+  {
+    "key": "example-kelp-passage",
+    "title": "Kelp Passage",
+    "module": "examples",
+    "source": "showcases/examples/example-kelp-passage/after.glsl",
+    "baseline": "templates/kelp-passage.glsl"
+  },
+  {
+    "key": "example-lensed-disk",
+    "title": "Lensed Disk",
+    "module": "examples",
+    "source": "showcases/examples/example-lensed-disk/after.glsl",
+    "baseline": "templates/lensed-disk.glsl"
+  },
+  {
+    "key": "example-meadow-wind",
+    "title": "Meadow Wind",
+    "module": "examples",
+    "source": "showcases/examples/example-meadow-wind/after.glsl",
+    "baseline": "templates/meadow-wind.glsl"
+  },
+  {
+    "key": "example-mesh-sdf-baker",
+    "title": "Mesh Sdf Baker",
+    "module": "examples",
+    "source": "showcases/examples/example-mesh-sdf-baker/after.glsl",
+    "baseline": "templates/mesh-sdf-baker.glsl"
+  },
+  {
+    "key": "example-morpho",
+    "title": "Morpho",
+    "module": "examples",
+    "source": "showcases/examples/example-morpho/after.glsl",
+    "baseline": "templates/morpho.glsl"
+  },
+  {
+    "key": "example-noise-progression",
+    "title": "Noise Progression",
+    "module": "examples",
+    "source": "showcases/examples/example-noise-progression/after.glsl",
+    "baseline": "templates/noise-progression.glsl"
+  },
+  {
+    "key": "example-noise-terrain-map",
+    "title": "Noise Terrain Map",
+    "module": "examples",
+    "source": "showcases/examples/example-noise-terrain-map/after.glsl",
+    "baseline": "templates/noise-terrain-map.glsl"
+  },
+  {
+    "key": "example-ocean",
+    "title": "Ocean",
+    "module": "examples",
+    "source": "showcases/examples/example-ocean/after.glsl",
+    "baseline": "templates/ocean.glsl"
+  },
+  {
+    "key": "example-pattern-swatches",
+    "title": "Pattern Swatches",
+    "module": "examples",
+    "source": "showcases/examples/example-pattern-swatches/after.glsl",
+    "baseline": "templates/pattern-swatches.glsl"
+  },
+  {
+    "key": "example-pigment-chamber",
+    "title": "Pigment Chamber",
+    "module": "examples",
+    "source": "showcases/examples/example-pigment-chamber/after.glsl",
+    "baseline": "templates/pigment-chamber.glsl"
+  },
+  {
+    "key": "example-procedural-city",
+    "title": "Procedural City",
+    "module": "examples",
+    "source": "showcases/examples/example-procedural-city/after.glsl",
+    "baseline": "templates/procedural-city.glsl"
+  },
+  {
+    "key": "example-raymarch-sdf",
+    "title": "Raymarch Sdf",
+    "module": "examples",
+    "source": "showcases/examples/example-raymarch-sdf/after.glsl",
+    "baseline": "templates/raymarch-sdf.glsl"
+  },
+  {
+    "key": "example-ribbed-wreck",
+    "title": "Ribbed Wreck",
+    "module": "examples",
+    "source": "showcases/examples/example-ribbed-wreck/after.glsl",
+    "baseline": "templates/ribbed-wreck.glsl"
+  },
+  {
+    "key": "example-salt-marsh",
+    "title": "Salt Marsh",
+    "module": "examples",
+    "source": "showcases/examples/example-salt-marsh/after.glsl",
+    "baseline": "templates/salt-marsh.glsl"
+  },
+  {
+    "key": "example-sdf-2d-poster",
+    "title": "Sdf 2D Poster",
+    "module": "examples",
+    "source": "showcases/examples/example-sdf-2d-poster/after.glsl",
+    "baseline": "templates/sdf-2d-poster.glsl"
+  },
+  {
+    "key": "example-seed-head-splats",
+    "title": "Seed Head Splats",
+    "module": "examples",
+    "source": "showcases/examples/example-seed-head-splats/after.glsl",
+    "baseline": "templates/seed-head-splats.glsl"
+  },
+  {
+    "key": "example-sparse-fog-transport",
+    "title": "Sparse Fog Transport",
+    "module": "examples",
+    "source": "showcases/examples/example-sparse-fog-transport/after.glsl",
+    "baseline": "templates/sparse-fog-transport.glsl"
+  },
+  {
+    "key": "example-sponge-shelf",
+    "title": "Sponge Shelf",
+    "module": "examples",
+    "source": "showcases/examples/example-sponge-shelf/after.glsl",
+    "baseline": "templates/sponge-shelf.glsl"
+  },
+  {
+    "key": "example-streamline-press",
+    "title": "Streamline Press",
+    "module": "examples",
+    "source": "showcases/examples/example-streamline-press/after.glsl",
+    "baseline": "templates/streamline-press.glsl"
+  },
+  {
+    "key": "example-terrain",
+    "title": "Terrain",
+    "module": "examples",
+    "source": "showcases/examples/example-terrain/after.glsl",
+    "baseline": "templates/terrain.glsl"
+  },
+  {
+    "key": "example-tide-observatory",
+    "title": "Tide Observatory",
+    "module": "examples",
+    "source": "showcases/examples/example-tide-observatory/after.glsl",
+    "baseline": "templates/tide-observatory.glsl"
+  },
+  {
+    "key": "example-volumetric-clouds",
+    "title": "Volumetric Clouds",
+    "module": "examples",
+    "source": "showcases/examples/example-volumetric-clouds/after.glsl",
+    "baseline": "templates/volumetric-clouds.glsl"
+  },
+  {
+    "key": "example-woodland-edge",
+    "title": "Woodland Edge",
+    "module": "examples",
+    "source": "showcases/examples/example-woodland-edge/after.glsl",
+    "baseline": "templates/woodland-edge.glsl"
+  },
+  {
+    "key": "fn-001-saturate",
+    "title": "float saturate(float x)",
+    "module": "common",
+    "source": "showcases/common/fn-001-saturate/after.glsl",
+    "baseline": "showcases/common/fn-001-saturate/before.glsl"
+  },
+  {
+    "key": "fn-002-saturate",
+    "title": "vec3 saturate(vec3 x)",
+    "module": "common",
+    "source": "showcases/common/fn-002-saturate/after.glsl",
+    "baseline": "showcases/common/fn-002-saturate/before.glsl"
+  },
+  {
+    "key": "fn-003-dot2",
+    "title": "float dot2(vec2 v)",
+    "module": "common",
+    "source": "showcases/common/fn-003-dot2/after.glsl",
+    "baseline": "showcases/common/fn-003-dot2/before.glsl"
+  },
+  {
+    "key": "fn-004-dot2",
+    "title": "float dot2(vec3 v)",
+    "module": "common",
+    "source": "showcases/common/fn-004-dot2/after.glsl",
+    "baseline": "showcases/common/fn-004-dot2/before.glsl"
+  },
+  {
+    "key": "fn-006-remap",
+    "title": "float remap(float x, float a, float b, float c, float d)",
+    "module": "common",
+    "source": "showcases/common/fn-006-remap/after.glsl",
+    "baseline": "showcases/common/fn-006-remap/before.glsl"
+  },
+  {
+    "key": "fn-007-linearstep",
+    "title": "float linearstep(float a, float b, float x)",
+    "module": "common",
+    "source": "showcases/common/fn-007-linearstep/after.glsl",
+    "baseline": "showcases/common/fn-007-linearstep/before.glsl"
+  },
+  {
+    "key": "fn-008-cubicPulse",
+    "title": "float cubicPulse(float c, float w, float x)",
+    "module": "common",
+    "source": "showcases/common/fn-008-cubicPulse/after.glsl",
+    "baseline": "showcases/common/fn-008-cubicPulse/before.glsl"
+  },
+  {
+    "key": "fn-009-expImpulse",
+    "title": "float expImpulse(float x, float k)",
+    "module": "common",
+    "source": "showcases/common/fn-009-expImpulse/after.glsl",
+    "baseline": "showcases/common/fn-009-expImpulse/before.glsl"
+  },
+  {
+    "key": "fn-010-gain",
+    "title": "float gain(float x, float k)",
+    "module": "common",
+    "source": "showcases/common/fn-010-gain/after.glsl",
+    "baseline": "showcases/common/fn-010-gain/before.glsl"
+  },
+  {
+    "key": "fn-011-parabola",
+    "title": "float parabola(float x, float k)",
+    "module": "common",
+    "source": "showcases/common/fn-011-parabola/after.glsl",
+    "baseline": "showcases/common/fn-011-parabola/before.glsl"
+  },
+  {
+    "key": "fn-012-almostIdentity",
+    "title": "float almostIdentity(float x, float m, float n)",
+    "module": "common",
+    "source": "showcases/common/fn-012-almostIdentity/after.glsl",
+    "baseline": "showcases/common/fn-012-almostIdentity/before.glsl"
+  },
+  {
+    "key": "fn-013-pcgHash",
+    "title": "uint pcgHash(uint v)",
+    "module": "hash",
+    "source": "showcases/hash/fn-013-pcgHash/after.glsl",
+    "baseline": "showcases/hash/fn-013-pcgHash/before.glsl"
+  },
+  {
+    "key": "fn-014-pcg3d",
+    "title": "uvec3 pcg3d(uvec3 v)",
+    "module": "hash",
+    "source": "showcases/hash/fn-014-pcg3d/after.glsl",
+    "baseline": "showcases/hash/fn-014-pcg3d/before.glsl"
+  },
+  {
+    "key": "fn-015-pcg4d",
+    "title": "uvec4 pcg4d(uvec4 v)",
+    "module": "hash",
+    "source": "showcases/hash/fn-015-pcg4d/after.glsl",
+    "baseline": "showcases/hash/fn-015-pcg4d/before.glsl"
+  },
+  {
+    "key": "fn-016-uintToUnit",
+    "title": "float uintToUnit(uint h)",
+    "module": "hash",
+    "source": "showcases/hash/fn-016-uintToUnit/after.glsl",
+    "baseline": "showcases/hash/fn-016-uintToUnit/before.glsl"
+  },
+  {
+    "key": "fn-017-uintToUnit",
+    "title": "vec2 uintToUnit(uvec2 h)",
+    "module": "hash",
+    "source": "showcases/hash/fn-017-uintToUnit/after.glsl",
+    "baseline": "showcases/hash/fn-017-uintToUnit/before.glsl"
+  },
+  {
+    "key": "fn-018-uintToUnit",
+    "title": "vec3 uintToUnit(uvec3 h)",
+    "module": "hash",
+    "source": "showcases/hash/fn-018-uintToUnit/after.glsl",
+    "baseline": "showcases/hash/fn-018-uintToUnit/before.glsl"
+  },
+  {
+    "key": "fn-019-uintToUnit",
+    "title": "vec4 uintToUnit(uvec4 h)",
+    "module": "hash",
+    "source": "showcases/hash/fn-019-uintToUnit/after.glsl",
+    "baseline": "showcases/hash/fn-019-uintToUnit/before.glsl"
+  },
+  {
+    "key": "fn-020-hash11",
+    "title": "float hash11(float p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-020-hash11/after.glsl",
+    "baseline": "showcases/hash/fn-020-hash11/before.glsl"
+  },
+  {
+    "key": "fn-021-hash12",
+    "title": "float hash12(vec2 p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-021-hash12/after.glsl",
+    "baseline": "showcases/hash/fn-021-hash12/before.glsl"
+  },
+  {
+    "key": "fn-022-hash13",
+    "title": "float hash13(vec3 p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-022-hash13/after.glsl",
+    "baseline": "showcases/hash/fn-022-hash13/before.glsl"
+  },
+  {
+    "key": "fn-023-hash22",
+    "title": "vec2 hash22(vec2 p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-023-hash22/after.glsl",
+    "baseline": "showcases/hash/fn-023-hash22/before.glsl"
+  },
+  {
+    "key": "fn-024-hash33",
+    "title": "vec3 hash33(vec3 p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-024-hash33/after.glsl",
+    "baseline": "showcases/hash/fn-024-hash33/before.glsl"
+  },
+  {
+    "key": "fn-025-hash44",
+    "title": "vec4 hash44(vec4 p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-025-hash44/after.glsl",
+    "baseline": "showcases/hash/fn-025-hash44/before.glsl"
+  },
+  {
+    "key": "fn-026-hash32",
+    "title": "vec3 hash32(vec2 p)",
+    "module": "hash",
+    "source": "showcases/hash/fn-026-hash32/after.glsl",
+    "baseline": "showcases/hash/fn-026-hash32/before.glsl"
+  },
+  {
+    "key": "fn-027-quinticFade",
+    "title": "vec2 quinticFade(vec2 f)",
+    "module": "noise",
+    "source": "showcases/noise/fn-027-quinticFade/after.glsl",
+    "baseline": "showcases/noise/fn-027-quinticFade/before.glsl"
+  },
+  {
+    "key": "fn-028-quinticFade",
+    "title": "vec3 quinticFade(vec3 f)",
+    "module": "noise",
+    "source": "showcases/noise/fn-028-quinticFade/after.glsl",
+    "baseline": "showcases/noise/fn-028-quinticFade/before.glsl"
+  },
+  {
+    "key": "fn-029-quinticFadeDeriv",
+    "title": "vec2 quinticFadeDeriv(vec2 f)",
+    "module": "noise",
+    "source": "showcases/noise/fn-029-quinticFadeDeriv/after.glsl",
+    "baseline": "showcases/noise/fn-029-quinticFadeDeriv/before.glsl"
+  },
+  {
+    "key": "fn-030-quinticFadeDeriv",
+    "title": "vec3 quinticFadeDeriv(vec3 f)",
+    "module": "noise",
+    "source": "showcases/noise/fn-030-quinticFadeDeriv/after.glsl",
+    "baseline": "showcases/noise/fn-030-quinticFadeDeriv/before.glsl"
+  },
+  {
+    "key": "fn-031-valueNoiseD",
+    "title": "vec3 valueNoiseD(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-031-valueNoiseD/after.glsl",
+    "baseline": "showcases/noise/fn-031-valueNoiseD/before.glsl"
+  },
+  {
+    "key": "fn-032-valueNoise",
+    "title": "float valueNoise(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-032-valueNoise/after.glsl",
+    "baseline": "showcases/noise/fn-032-valueNoise/before.glsl"
+  },
+  {
+    "key": "fn-033-valueNoise",
+    "title": "float valueNoise(vec3 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-033-valueNoise/after.glsl",
+    "baseline": "showcases/noise/fn-033-valueNoise/before.glsl"
+  },
+  {
+    "key": "fn-034-latticeGradient",
+    "title": "vec2 latticeGradient(vec2 cell)",
+    "module": "noise",
+    "source": "showcases/noise/fn-034-latticeGradient/after.glsl",
+    "baseline": "showcases/noise/fn-034-latticeGradient/before.glsl"
+  },
+  {
+    "key": "fn-035-gradientNoiseD",
+    "title": "vec3 gradientNoiseD(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-035-gradientNoiseD/after.glsl",
+    "baseline": "showcases/noise/fn-035-gradientNoiseD/before.glsl"
+  },
+  {
+    "key": "fn-036-gradientNoise",
+    "title": "float gradientNoise(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-036-gradientNoise/after.glsl",
+    "baseline": "showcases/noise/fn-036-gradientNoise/before.glsl"
+  },
+  {
+    "key": "fn-037-simplexNoiseD",
+    "title": "vec3 simplexNoiseD(vec2 p, float rotation)",
+    "module": "noise",
+    "source": "showcases/noise/fn-037-simplexNoiseD/after.glsl",
+    "baseline": "showcases/noise/fn-037-simplexNoiseD/before.glsl"
+  },
+  {
+    "key": "fn-038-simplexNoiseD",
+    "title": "vec3 simplexNoiseD(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-038-simplexNoiseD/after.glsl",
+    "baseline": "showcases/noise/fn-038-simplexNoiseD/before.glsl"
+  },
+  {
+    "key": "fn-039-simplexNoise",
+    "title": "float simplexNoise(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-039-simplexNoise/after.glsl",
+    "baseline": "showcases/noise/fn-039-simplexNoise/before.glsl"
+  },
+  {
+    "key": "fn-040-latticeGradDot",
+    "title": "float latticeGradDot(vec3 cell, vec3 corner, vec3 f)",
+    "module": "noise",
+    "source": "showcases/noise/fn-040-latticeGradDot/after.glsl",
+    "baseline": "showcases/noise/fn-040-latticeGradDot/before.glsl"
+  },
+  {
+    "key": "fn-041-gradientNoise",
+    "title": "float gradientNoise(vec3 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-041-gradientNoise/after.glsl",
+    "baseline": "showcases/noise/fn-041-gradientNoise/before.glsl"
+  },
+  {
+    "key": "fn-042-gradientNoiseD",
+    "title": "vec4 gradientNoiseD(vec3 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-042-gradientNoiseD/after.glsl",
+    "baseline": "showcases/noise/fn-042-gradientNoiseD/before.glsl"
+  },
+  {
+    "key": "fn-043-fbm",
+    "title": "float fbm(vec2 p, int octaves, float lacunarity, float persistence)",
+    "module": "noise",
+    "source": "showcases/noise/fn-043-fbm/after.glsl",
+    "baseline": "showcases/noise/fn-043-fbm/before.glsl"
+  },
+  {
+    "key": "fn-044-fbm",
+    "title": "float fbm(vec2 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-044-fbm/after.glsl",
+    "baseline": "showcases/noise/fn-044-fbm/before.glsl"
+  },
+  {
+    "key": "fn-045-fbmLod",
+    "title": "float fbmLod(vec2 p, int octaves, float footprint)",
+    "module": "noise",
+    "source": "showcases/noise/fn-045-fbmLod/after.glsl",
+    "baseline": "showcases/noise/fn-045-fbmLod/before.glsl"
+  },
+  {
+    "key": "fn-046-fbm",
+    "title": "float fbm(vec3 p, int octaves, float lacunarity, float persistence)",
+    "module": "noise",
+    "source": "showcases/noise/fn-046-fbm/after.glsl",
+    "baseline": "showcases/noise/fn-046-fbm/before.glsl"
+  },
+  {
+    "key": "fn-047-fbmVolumeLod",
+    "title": "float fbmVolumeLod(vec3 p, int octaves, float footprint)",
+    "module": "noise",
+    "source": "showcases/noise/fn-047-fbmVolumeLod/after.glsl",
+    "baseline": "showcases/noise/fn-047-fbmVolumeLod/before.glsl"
+  },
+  {
+    "key": "fn-048-erodedFbm",
+    "title": "float erodedFbm(vec2 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-048-erodedFbm/after.glsl",
+    "baseline": "showcases/noise/fn-048-erodedFbm/before.glsl"
+  },
+  {
+    "key": "fn-049-ridgedFbm",
+    "title": "float ridgedFbm(vec2 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-049-ridgedFbm/after.glsl",
+    "baseline": "showcases/noise/fn-049-ridgedFbm/before.glsl"
+  },
+  {
+    "key": "fn-050-turbulence",
+    "title": "float turbulence(vec2 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-050-turbulence/after.glsl",
+    "baseline": "showcases/noise/fn-050-turbulence/before.glsl"
+  },
+  {
+    "key": "fn-051-turbulence",
+    "title": "float turbulence(vec3 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-051-turbulence/after.glsl",
+    "baseline": "showcases/noise/fn-051-turbulence/before.glsl"
+  },
+  {
+    "key": "fn-052-billowFbm",
+    "title": "float billowFbm(vec2 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-052-billowFbm/after.glsl",
+    "baseline": "showcases/noise/fn-052-billowFbm/before.glsl"
+  },
+  {
+    "key": "fn-053-billowFbm",
+    "title": "float billowFbm(vec3 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-053-billowFbm/after.glsl",
+    "baseline": "showcases/noise/fn-053-billowFbm/before.glsl"
+  },
+  {
+    "key": "fn-054-warpedFbm",
+    "title": "float warpedFbm(vec2 p, float strength, int octaves, out vec2 q, out vec2 r)",
+    "module": "noise",
+    "source": "showcases/noise/fn-054-warpedFbm/after.glsl",
+    "baseline": "showcases/noise/fn-054-warpedFbm/before.glsl"
+  },
+  {
+    "key": "fn-055-curlNoise",
+    "title": "vec2 curlNoise(vec2 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-055-curlNoise/after.glsl",
+    "baseline": "showcases/noise/fn-055-curlNoise/before.glsl"
+  },
+  {
+    "key": "fn-056-curlNoise",
+    "title": "vec3 curlNoise(vec3 p)",
+    "module": "noise",
+    "source": "showcases/noise/fn-056-curlNoise/after.glsl",
+    "baseline": "showcases/noise/fn-056-curlNoise/before.glsl"
+  },
+  {
+    "key": "fn-057-voronoi",
+    "title": "vec4 voronoi(vec2 p, float jitter)",
+    "module": "noise",
+    "source": "showcases/noise/fn-057-voronoi/after.glsl",
+    "baseline": "showcases/noise/fn-057-voronoi/before.glsl"
+  },
+  {
+    "key": "fn-058-voronoiBorder",
+    "title": "vec3 voronoiBorder(vec2 p, float jitter)",
+    "module": "noise",
+    "source": "showcases/noise/fn-058-voronoiBorder/after.glsl",
+    "baseline": "showcases/noise/fn-058-voronoiBorder/before.glsl"
+  },
+  {
+    "key": "fn-059-smoothVoronoi",
+    "title": "float smoothVoronoi(vec2 p, float k)",
+    "module": "noise",
+    "source": "showcases/noise/fn-059-smoothVoronoi/after.glsl",
+    "baseline": "showcases/noise/fn-059-smoothVoronoi/before.glsl"
+  },
+  {
+    "key": "fn-060-hybridTerrainHeight",
+    "title": "float hybridTerrainHeight(vec2 p, int octaves)",
+    "module": "noise",
+    "source": "showcases/noise/fn-060-hybridTerrainHeight/after.glsl",
+    "baseline": "showcases/noise/fn-060-hybridTerrainHeight/before.glsl"
+  },
+  {
+    "key": "fn-061-interleavedGradientNoise",
+    "title": "float interleavedGradientNoise(vec2 pixel)",
+    "module": "noise",
+    "source": "showcases/noise/fn-061-interleavedGradientNoise/after.glsl",
+    "baseline": "showcases/noise/fn-061-interleavedGradientNoise/before.glsl"
+  },
+  {
+    "key": "fn-062-interleavedGradientNoise",
+    "title": "float interleavedGradientNoise(vec2 pixel, int frame)",
+    "module": "noise",
+    "source": "showcases/noise/fn-062-interleavedGradientNoise/after.glsl",
+    "baseline": "showcases/noise/fn-062-interleavedGradientNoise/before.glsl"
+  },
+  {
+    "key": "fn-063-r2Dither",
+    "title": "float r2Dither(vec2 pixel)",
+    "module": "noise",
+    "source": "showcases/noise/fn-063-r2Dither/after.glsl",
+    "baseline": "showcases/noise/fn-063-r2Dither/before.glsl"
+  },
+  {
+    "key": "fn-064-triangleWave",
+    "title": "vec2 triangleWave(vec2 x)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-064-triangleWave/after.glsl",
+    "baseline": "showcases/pattern/fn-064-triangleWave/before.glsl"
+  },
+  {
+    "key": "fn-065-filteredChecker",
+    "title": "float filteredChecker(vec2 p, vec2 w)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-065-filteredChecker/after.glsl",
+    "baseline": "showcases/pattern/fn-065-filteredChecker/before.glsl"
+  },
+  {
+    "key": "fn-066-filteredGrid",
+    "title": "float filteredGrid(vec2 p, vec2 w, float n)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-066-filteredGrid/after.glsl",
+    "baseline": "showcases/pattern/fn-066-filteredGrid/before.glsl"
+  },
+  {
+    "key": "fn-067-filteredStripes",
+    "title": "float filteredStripes(float x, float w)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-067-filteredStripes/after.glsl",
+    "baseline": "showcases/pattern/fn-067-filteredStripes/before.glsl"
+  },
+  {
+    "key": "fn-068-hexGrid",
+    "title": "vec4 hexGrid(vec2 p)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-068-hexGrid/after.glsl",
+    "baseline": "showcases/pattern/fn-068-hexGrid/before.glsl"
+  },
+  {
+    "key": "fn-069-hexEdgeDistance",
+    "title": "float hexEdgeDistance(vec2 local)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-069-hexEdgeDistance/after.glsl",
+    "baseline": "showcases/pattern/fn-069-hexEdgeDistance/before.glsl"
+  },
+  {
+    "key": "fn-070-hexInteriorWindow",
+    "title": "float hexInteriorWindow(vec2 local, float margin)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-070-hexInteriorWindow/after.glsl",
+    "baseline": "showcases/pattern/fn-070-hexInteriorWindow/before.glsl"
+  },
+  {
+    "key": "fn-071-truchetArcs",
+    "title": "float truchetArcs(vec2 p, float w)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-071-truchetArcs/after.glsl",
+    "baseline": "showcases/pattern/fn-071-truchetArcs/before.glsl"
+  },
+  {
+    "key": "fn-072-triangleTileWeights",
+    "title": "mat3 triangleTileWeights(vec2 p)",
+    "module": "pattern",
+    "source": "showcases/pattern/fn-072-triangleTileWeights/after.glsl",
+    "baseline": "showcases/pattern/fn-072-triangleTileWeights/before.glsl"
+  },
+  {
+    "key": "fn-073-sdSphere",
+    "title": "float sdSphere(vec3 p, float r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-073-sdSphere/after.glsl",
+    "baseline": "showcases/sdf3d/fn-073-sdSphere/before.glsl"
+  },
+  {
+    "key": "fn-074-sdBox",
+    "title": "float sdBox(vec3 p, vec3 b)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-074-sdBox/after.glsl",
+    "baseline": "showcases/sdf3d/fn-074-sdBox/before.glsl"
+  },
+  {
+    "key": "fn-075-sdRoundBox",
+    "title": "float sdRoundBox(vec3 p, vec3 b, float r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-075-sdRoundBox/after.glsl",
+    "baseline": "showcases/sdf3d/fn-075-sdRoundBox/before.glsl"
+  },
+  {
+    "key": "fn-076-sdBoxFrame",
+    "title": "float sdBoxFrame(vec3 p, vec3 b, float e)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-076-sdBoxFrame/after.glsl",
+    "baseline": "showcases/sdf3d/fn-076-sdBoxFrame/before.glsl"
+  },
+  {
+    "key": "fn-078-sdCappedTorus",
+    "title": "float sdCappedTorus(vec3 p, vec2 sc, float ra, float rb)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-078-sdCappedTorus/after.glsl",
+    "baseline": "showcases/sdf3d/fn-078-sdCappedTorus/before.glsl"
+  },
+  {
+    "key": "fn-079-sdLink",
+    "title": "float sdLink(vec3 p, float le, float r1, float r2)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-079-sdLink/after.glsl",
+    "baseline": "showcases/sdf3d/fn-079-sdLink/before.glsl"
+  },
+  {
+    "key": "fn-080-sdPlane",
+    "title": "float sdPlane(vec3 p, vec3 n, float h)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-080-sdPlane/after.glsl",
+    "baseline": "showcases/sdf3d/fn-080-sdPlane/before.glsl"
+  },
+  {
+    "key": "fn-081-sdCapsule",
+    "title": "float sdCapsule(vec3 p, vec3 a, vec3 b, float r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-081-sdCapsule/after.glsl",
+    "baseline": "showcases/sdf3d/fn-081-sdCapsule/before.glsl"
+  },
+  {
+    "key": "fn-082-sdVerticalCapsule",
+    "title": "float sdVerticalCapsule(vec3 p, float h, float r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-082-sdVerticalCapsule/after.glsl",
+    "baseline": "showcases/sdf3d/fn-082-sdVerticalCapsule/before.glsl"
+  },
+  {
+    "key": "fn-083-sdCylinder",
+    "title": "float sdCylinder(vec3 p, float h, float r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-083-sdCylinder/after.glsl",
+    "baseline": "showcases/sdf3d/fn-083-sdCylinder/before.glsl"
+  },
+  {
+    "key": "fn-084-sdCappedCone",
+    "title": "float sdCappedCone(vec3 p, float h, float r1, float r2)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-084-sdCappedCone/after.glsl",
+    "baseline": "showcases/sdf3d/fn-084-sdCappedCone/before.glsl"
+  },
+  {
+    "key": "fn-085-sdCone",
+    "title": "float sdCone(vec3 p, float h, float r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-085-sdCone/after.glsl",
+    "baseline": "showcases/sdf3d/fn-085-sdCone/before.glsl"
+  },
+  {
+    "key": "fn-086-sdRoundCone",
+    "title": "float sdRoundCone(vec3 p, float r1, float r2, float h)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-086-sdRoundCone/after.glsl",
+    "baseline": "showcases/sdf3d/fn-086-sdRoundCone/before.glsl"
+  },
+  {
+    "key": "fn-087-sdEllipsoid",
+    "title": "float sdEllipsoid(vec3 p, vec3 r)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-087-sdEllipsoid/after.glsl",
+    "baseline": "showcases/sdf3d/fn-087-sdEllipsoid/before.glsl"
+  },
+  {
+    "key": "fn-088-sdCutHollowSphere",
+    "title": "float sdCutHollowSphere(vec3 p, float r, float h, float t)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-088-sdCutHollowSphere/after.glsl",
+    "baseline": "showcases/sdf3d/fn-088-sdCutHollowSphere/before.glsl"
+  },
+  {
+    "key": "fn-089-sdHexPrism",
+    "title": "float sdHexPrism(vec3 p, vec2 h)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-089-sdHexPrism/after.glsl",
+    "baseline": "showcases/sdf3d/fn-089-sdHexPrism/before.glsl"
+  },
+  {
+    "key": "fn-090-sdOctahedron",
+    "title": "float sdOctahedron(vec3 p, float s)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-090-sdOctahedron/after.glsl",
+    "baseline": "showcases/sdf3d/fn-090-sdOctahedron/before.glsl"
+  },
+  {
+    "key": "fn-091-sdGyroid",
+    "title": "float sdGyroid(vec3 p, float scale, float t)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-091-sdGyroid/after.glsl",
+    "baseline": "showcases/sdf3d/fn-091-sdGyroid/before.glsl"
+  },
+  {
+    "key": "fn-092-sdCutSphere",
+    "title": "float sdCutSphere(vec3 p, float r, float h)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-092-sdCutSphere/after.glsl",
+    "baseline": "showcases/sdf3d/fn-092-sdCutSphere/before.glsl"
+  },
+  {
+    "key": "fn-093-sdDeathStar",
+    "title": "float sdDeathStar(vec3 p, float ra, float rb, float d)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-093-sdDeathStar/after.glsl",
+    "baseline": "showcases/sdf3d/fn-093-sdDeathStar/before.glsl"
+  },
+  {
+    "key": "fn-094-sdQuadraticBezier",
+    "title": "float sdQuadraticBezier(vec3 pos, vec3 A, vec3 B, vec3 C)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-094-sdQuadraticBezier/after.glsl",
+    "baseline": "showcases/sdf3d/fn-094-sdQuadraticBezier/before.glsl"
+  },
+  {
+    "key": "fn-095-closestPointOnTriangle",
+    "title": "vec3 closestPointOnTriangle(vec3 p, vec3 a, vec3 b, vec3 c)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-095-closestPointOnTriangle/after.glsl",
+    "baseline": "showcases/sdf3d/fn-095-closestPointOnTriangle/before.glsl"
+  },
+  {
+    "key": "fn-096-udTriangle",
+    "title": "float udTriangle(vec3 p, vec3 a, vec3 b, vec3 c)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-096-udTriangle/after.glsl",
+    "baseline": "showcases/sdf3d/fn-096-udTriangle/before.glsl"
+  },
+  {
+    "key": "fn-097-triangleSolidAngle",
+    "title": "float triangleSolidAngle(vec3 p, vec3 a, vec3 b, vec3 c)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-097-triangleSolidAngle/after.glsl",
+    "baseline": "showcases/sdf3d/fn-097-triangleSolidAngle/before.glsl"
+  },
+  {
+    "key": "fn-098-sdfAtlasWorldToVoxel",
+    "title": "vec3 sdfAtlasWorldToVoxel(vec3 p, vec3 bMin, vec3 bMax, vec3 gridDims)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-098-sdfAtlasWorldToVoxel/after.glsl",
+    "baseline": "showcases/sdf3d/fn-098-sdfAtlasWorldToVoxel/before.glsl"
+  },
+  {
+    "key": "fn-099-sdfAtlasSliceUV",
+    "title": "vec2 sdfAtlasSliceUV(vec2 voxelXY, float sliceIdx, vec2 sliceDims, float tilesPerRow, vec2 atlasSize)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-099-sdfAtlasSliceUV/after.glsl",
+    "baseline": "showcases/sdf3d/fn-099-sdfAtlasSliceUV/before.glsl"
+  },
+  {
+    "key": "fn-100-sampleSdfAtlas",
+    "title": "float sampleSdfAtlas(sampler2D atlas, vec3 p, vec3 bMin, vec3 bMax, vec3 gridDims, float tilesPerRow)",
+    "module": "sdf3d",
+    "source": "showcases/sdf3d/fn-100-sampleSdfAtlas/after.glsl",
+    "baseline": "showcases/sdf3d/fn-100-sampleSdfAtlas/before.glsl"
+  },
+  {
+    "key": "fn-101-sdCircle",
+    "title": "float sdCircle(vec2 p, float r)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-101-sdCircle/after.glsl",
+    "baseline": "showcases/sdf2d/fn-101-sdCircle/before.glsl"
+  },
+  {
+    "key": "fn-102-sdBox",
+    "title": "float sdBox(vec2 p, vec2 b)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-102-sdBox/after.glsl",
+    "baseline": "showcases/sdf2d/fn-102-sdBox/before.glsl"
+  },
+  {
+    "key": "fn-103-sdRoundedBox",
+    "title": "float sdRoundedBox(vec2 p, vec2 b, vec4 r)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-103-sdRoundedBox/after.glsl",
+    "baseline": "showcases/sdf2d/fn-103-sdRoundedBox/before.glsl"
+  },
+  {
+    "key": "fn-104-sdSegment",
+    "title": "float sdSegment(vec2 p, vec2 a, vec2 b)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-104-sdSegment/after.glsl",
+    "baseline": "showcases/sdf2d/fn-104-sdSegment/before.glsl"
+  },
+  {
+    "key": "fn-105-sdUnevenCapsule",
+    "title": "float sdUnevenCapsule(vec2 p, float r1, float r2, float h)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-105-sdUnevenCapsule/after.glsl",
+    "baseline": "showcases/sdf2d/fn-105-sdUnevenCapsule/before.glsl"
+  },
+  {
+    "key": "fn-106-sdArc",
+    "title": "float sdArc(vec2 p, vec2 sc, float ra, float rb)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-106-sdArc/after.glsl",
+    "baseline": "showcases/sdf2d/fn-106-sdArc/before.glsl"
+  },
+  {
+    "key": "fn-107-sdEquilateralTriangle",
+    "title": "float sdEquilateralTriangle(vec2 p, float r)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-107-sdEquilateralTriangle/after.glsl",
+    "baseline": "showcases/sdf2d/fn-107-sdEquilateralTriangle/before.glsl"
+  },
+  {
+    "key": "fn-108-sdTriangle",
+    "title": "float sdTriangle(vec2 p, vec2 p0, vec2 p1, vec2 p2)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-108-sdTriangle/after.glsl",
+    "baseline": "showcases/sdf2d/fn-108-sdTriangle/before.glsl"
+  },
+  {
+    "key": "fn-109-sdRegularPolygon",
+    "title": "float sdRegularPolygon(vec2 p, float r, int n)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-109-sdRegularPolygon/after.glsl",
+    "baseline": "showcases/sdf2d/fn-109-sdRegularPolygon/before.glsl"
+  },
+  {
+    "key": "fn-110-sdStar",
+    "title": "float sdStar(vec2 p, float r, int n, float m)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-110-sdStar/after.glsl",
+    "baseline": "showcases/sdf2d/fn-110-sdStar/before.glsl"
+  },
+  {
+    "key": "fn-111-sdVesica",
+    "title": "float sdVesica(vec2 p, float r, float d)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-111-sdVesica/after.glsl",
+    "baseline": "showcases/sdf2d/fn-111-sdVesica/before.glsl"
+  },
+  {
+    "key": "fn-112-sdMoon",
+    "title": "float sdMoon(vec2 p, float d, float ra, float rb)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-112-sdMoon/after.glsl",
+    "baseline": "showcases/sdf2d/fn-112-sdMoon/before.glsl"
+  },
+  {
+    "key": "fn-113-sdHeart",
+    "title": "float sdHeart(vec2 p)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-113-sdHeart/after.glsl",
+    "baseline": "showcases/sdf2d/fn-113-sdHeart/before.glsl"
+  },
+  {
+    "key": "fn-114-sdRhombus",
+    "title": "float sdRhombus(vec2 p, vec2 b)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-114-sdRhombus/after.glsl",
+    "baseline": "showcases/sdf2d/fn-114-sdRhombus/before.glsl"
+  },
+  {
+    "key": "fn-115-sdEllipse",
+    "title": "float sdEllipse(vec2 p, vec2 r)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-115-sdEllipse/after.glsl",
+    "baseline": "showcases/sdf2d/fn-115-sdEllipse/before.glsl"
+  },
+  {
+    "key": "fn-116-sdQuadraticBezier",
+    "title": "float sdQuadraticBezier(vec2 pos, vec2 A, vec2 B, vec2 C)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-116-sdQuadraticBezier/after.glsl",
+    "baseline": "showcases/sdf2d/fn-116-sdQuadraticBezier/before.glsl"
+  },
+  {
+    "key": "fn-117-sdPie",
+    "title": "float sdPie(vec2 p, vec2 sc, float r)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-117-sdPie/after.glsl",
+    "baseline": "showcases/sdf2d/fn-117-sdPie/before.glsl"
+  },
+  {
+    "key": "fn-118-sdHorseshoe",
+    "title": "float sdHorseshoe(vec2 p, vec2 sc, float r, float legLength, float w)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-118-sdHorseshoe/after.glsl",
+    "baseline": "showcases/sdf2d/fn-118-sdHorseshoe/before.glsl"
+  },
+  {
+    "key": "fn-119-sdParabolaSegment",
+    "title": "float sdParabolaSegment(vec2 p, float w, float h)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-119-sdParabolaSegment/after.glsl",
+    "baseline": "showcases/sdf2d/fn-119-sdParabolaSegment/before.glsl"
+  },
+  {
+    "key": "fn-120-sdEgg",
+    "title": "float sdEgg(vec2 p, float ra, float rb)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-120-sdEgg/after.glsl",
+    "baseline": "showcases/sdf2d/fn-120-sdEgg/before.glsl"
+  },
+  {
+    "key": "fn-121-jfaStep2D",
+    "title": "vec4 jfaStep2D(sampler2D seedTex, ivec2 pixel, ivec2 texSize, int jumpDist)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-121-jfaStep2D/after.glsl",
+    "baseline": "showcases/sdf2d/fn-121-jfaStep2D/before.glsl"
+  },
+  {
+    "key": "fn-122-jfaDistance2D",
+    "title": "float jfaDistance2D(vec2 pixelCenter, vec4 jfaSample, float pixelWorldSize)",
+    "module": "sdf2d",
+    "source": "showcases/sdf2d/fn-122-jfaDistance2D/after.glsl",
+    "baseline": "showcases/sdf2d/fn-122-jfaDistance2D/before.glsl"
+  },
+  {
+    "key": "fn-123-opUnion",
+    "title": "float opUnion(float a, float b)",
+    "module": "operators",
+    "source": "showcases/operators/fn-123-opUnion/after.glsl",
+    "baseline": "showcases/operators/fn-123-opUnion/before.glsl"
+  },
+  {
+    "key": "fn-124-opSubtract",
+    "title": "float opSubtract(float a, float b)",
+    "module": "operators",
+    "source": "showcases/operators/fn-124-opSubtract/after.glsl",
+    "baseline": "showcases/operators/fn-124-opSubtract/before.glsl"
+  },
+  {
+    "key": "fn-125-opIntersect",
+    "title": "float opIntersect(float a, float b)",
+    "module": "operators",
+    "source": "showcases/operators/fn-125-opIntersect/after.glsl",
+    "baseline": "showcases/operators/fn-125-opIntersect/before.glsl"
+  },
+  {
+    "key": "fn-126-smin",
+    "title": "float smin(float a, float b, float k)",
+    "module": "operators",
+    "source": "showcases/operators/fn-126-smin/after.glsl",
+    "baseline": "showcases/operators/fn-126-smin/before.glsl"
+  },
+  {
+    "key": "fn-127-smax",
+    "title": "float smax(float a, float b, float k)",
+    "module": "operators",
+    "source": "showcases/operators/fn-127-smax/after.glsl",
+    "baseline": "showcases/operators/fn-127-smax/before.glsl"
+  },
+  {
+    "key": "fn-128-smoothSubtract",
+    "title": "float smoothSubtract(float a, float b, float k)",
+    "module": "operators",
+    "source": "showcases/operators/fn-128-smoothSubtract/after.glsl",
+    "baseline": "showcases/operators/fn-128-smoothSubtract/before.glsl"
+  },
+  {
+    "key": "fn-129-sminCubic",
+    "title": "float sminCubic(float a, float b, float k)",
+    "module": "operators",
+    "source": "showcases/operators/fn-129-sminCubic/after.glsl",
+    "baseline": "showcases/operators/fn-129-sminCubic/before.glsl"
+  },
+  {
+    "key": "fn-130-sminBlend",
+    "title": "vec2 sminBlend(float a, float b, float k)",
+    "module": "operators",
+    "source": "showcases/operators/fn-130-sminBlend/after.glsl",
+    "baseline": "showcases/operators/fn-130-sminBlend/before.glsl"
+  },
+  {
+    "key": "fn-131-opChamferUnion",
+    "title": "float opChamferUnion(float a, float b, float r)",
+    "module": "operators",
+    "source": "showcases/operators/fn-131-opChamferUnion/after.glsl",
+    "baseline": "showcases/operators/fn-131-opChamferUnion/before.glsl"
+  },
+  {
+    "key": "fn-132-opStairsUnion",
+    "title": "float opStairsUnion(float a, float b, float r, float n)",
+    "module": "operators",
+    "source": "showcases/operators/fn-132-opStairsUnion/after.glsl",
+    "baseline": "showcases/operators/fn-132-opStairsUnion/before.glsl"
+  },
+  {
+    "key": "fn-133-opEngrave",
+    "title": "float opEngrave(float a, float b, float r)",
+    "module": "operators",
+    "source": "showcases/operators/fn-133-opEngrave/after.glsl",
+    "baseline": "showcases/operators/fn-133-opEngrave/before.glsl"
+  },
+  {
+    "key": "fn-134-opRound",
+    "title": "float opRound(float d, float r)",
+    "module": "operators",
+    "source": "showcases/operators/fn-134-opRound/after.glsl",
+    "baseline": "showcases/operators/fn-134-opRound/before.glsl"
+  },
+  {
+    "key": "fn-135-opOnion",
+    "title": "float opOnion(float d, float t)",
+    "module": "operators",
+    "source": "showcases/operators/fn-135-opOnion/after.glsl",
+    "baseline": "showcases/operators/fn-135-opOnion/before.glsl"
+  },
+  {
+    "key": "fn-136-opExtrude",
+    "title": "float opExtrude(vec3 p, float d2, float h)",
+    "module": "operators",
+    "source": "showcases/operators/fn-136-opExtrude/after.glsl",
+    "baseline": "showcases/operators/fn-136-opExtrude/before.glsl"
+  },
+  {
+    "key": "fn-137-opRevolve",
+    "title": "vec2 opRevolve(vec3 p, float o)",
+    "module": "operators",
+    "source": "showcases/operators/fn-137-opRevolve/after.glsl",
+    "baseline": "showcases/operators/fn-137-opRevolve/before.glsl"
+  },
+  {
+    "key": "fn-138-opElongate",
+    "title": "vec4 opElongate(vec3 p, vec3 h)",
+    "module": "operators",
+    "source": "showcases/operators/fn-138-opElongate/after.glsl",
+    "baseline": "showcases/operators/fn-138-opElongate/before.glsl"
+  },
+  {
+    "key": "fn-139-domRepeatId",
+    "title": "float domRepeatId(float p, float s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-139-domRepeatId/after.glsl",
+    "baseline": "showcases/domain/fn-139-domRepeatId/before.glsl"
+  },
+  {
+    "key": "fn-140-domRepeatId",
+    "title": "vec2 domRepeatId(vec2 p, vec2 s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-140-domRepeatId/after.glsl",
+    "baseline": "showcases/domain/fn-140-domRepeatId/before.glsl"
+  },
+  {
+    "key": "fn-141-domRepeatId",
+    "title": "vec3 domRepeatId(vec3 p, vec3 s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-141-domRepeatId/after.glsl",
+    "baseline": "showcases/domain/fn-141-domRepeatId/before.glsl"
+  },
+  {
+    "key": "fn-142-domRepeat",
+    "title": "float domRepeat(float p, float s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-142-domRepeat/after.glsl",
+    "baseline": "showcases/domain/fn-142-domRepeat/before.glsl"
+  },
+  {
+    "key": "fn-143-domRepeat",
+    "title": "vec2 domRepeat(vec2 p, vec2 s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-143-domRepeat/after.glsl",
+    "baseline": "showcases/domain/fn-143-domRepeat/before.glsl"
+  },
+  {
+    "key": "fn-144-domRepeat",
+    "title": "vec3 domRepeat(vec3 p, vec3 s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-144-domRepeat/after.glsl",
+    "baseline": "showcases/domain/fn-144-domRepeat/before.glsl"
+  },
+  {
+    "key": "fn-145-domRepeatLimited",
+    "title": "vec2 domRepeatLimited(vec2 p, vec2 s, vec2 lim)",
+    "module": "domain",
+    "source": "showcases/domain/fn-145-domRepeatLimited/after.glsl",
+    "baseline": "showcases/domain/fn-145-domRepeatLimited/before.glsl"
+  },
+  {
+    "key": "fn-146-domRepeatLimited",
+    "title": "vec3 domRepeatLimited(vec3 p, vec3 s, vec3 lim)",
+    "module": "domain",
+    "source": "showcases/domain/fn-146-domRepeatLimited/after.glsl",
+    "baseline": "showcases/domain/fn-146-domRepeatLimited/before.glsl"
+  },
+  {
+    "key": "fn-147-domRepeatMirror",
+    "title": "vec2 domRepeatMirror(vec2 p, vec2 s)",
+    "module": "domain",
+    "source": "showcases/domain/fn-147-domRepeatMirror/after.glsl",
+    "baseline": "showcases/domain/fn-147-domRepeatMirror/before.glsl"
+  },
+  {
+    "key": "fn-148-domPolar",
+    "title": "vec2 domPolar(vec2 p, float n)",
+    "module": "domain",
+    "source": "showcases/domain/fn-148-domPolar/after.glsl",
+    "baseline": "showcases/domain/fn-148-domPolar/before.glsl"
+  },
+  {
+    "key": "fn-149-domPolarId",
+    "title": "float domPolarId(vec2 p, float n)",
+    "module": "domain",
+    "source": "showcases/domain/fn-149-domPolarId/after.glsl",
+    "baseline": "showcases/domain/fn-149-domPolarId/before.glsl"
+  },
+  {
+    "key": "fn-150-domPolarPair",
+    "title": "vec2 domPolarPair(vec2 p, float n)",
+    "module": "domain",
+    "source": "showcases/domain/fn-150-domPolarPair/after.glsl",
+    "baseline": "showcases/domain/fn-150-domPolarPair/before.glsl"
+  },
+  {
+    "key": "fn-151-domPolarSector",
+    "title": "vec2 domPolarSector(vec2 p, float id, float n)",
+    "module": "domain",
+    "source": "showcases/domain/fn-151-domPolarSector/after.glsl",
+    "baseline": "showcases/domain/fn-151-domPolarSector/before.glsl"
+  },
+  {
+    "key": "fn-152-domFold",
+    "title": "vec3 domFold(vec3 p, vec3 n)",
+    "module": "domain",
+    "source": "showcases/domain/fn-152-domFold/after.glsl",
+    "baseline": "showcases/domain/fn-152-domFold/before.glsl"
+  },
+  {
+    "key": "fn-153-domTwist",
+    "title": "vec3 domTwist(vec3 p, float k)",
+    "module": "domain",
+    "source": "showcases/domain/fn-153-domTwist/after.glsl",
+    "baseline": "showcases/domain/fn-153-domTwist/before.glsl"
+  },
+  {
+    "key": "fn-154-domBend",
+    "title": "vec3 domBend(vec3 p, float k)",
+    "module": "domain",
+    "source": "showcases/domain/fn-154-domBend/after.glsl",
+    "baseline": "showcases/domain/fn-154-domBend/before.glsl"
+  },
+  {
+    "key": "fn-155-buildingProfile",
+    "title": "vec4 buildingProfile(vec2 parcel, vec2 heightRange, vec2 halfWidthRange)",
+    "module": "architecture",
+    "source": "showcases/architecture/fn-155-buildingProfile/after.glsl",
+    "baseline": "showcases/architecture/fn-155-buildingProfile/before.glsl"
+  },
+  {
+    "key": "fn-156-facadeWindowMask",
+    "title": "float facadeWindowMask(vec2 uv, vec2 fill, vec2 footprint)",
+    "module": "architecture",
+    "source": "showcases/architecture/fn-156-facadeWindowMask/after.glsl",
+    "baseline": "showcases/architecture/fn-156-facadeWindowMask/before.glsl"
+  },
+  {
+    "key": "fn-157-raymarch",
+    "title": "vec3 raymarch(vec3 ro, vec3 rd, float tmin, float tmax, float stepScale)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-157-raymarch/after.glsl",
+    "baseline": "showcases/raymarch/fn-157-raymarch/before.glsl"
+  },
+  {
+    "key": "fn-158-sdfConservativeStep",
+    "title": "float sdfConservativeStep(float d, float stepScale, float voxelSize, float hitEps)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-158-sdfConservativeStep/after.glsl",
+    "baseline": "showcases/raymarch/fn-158-sdfConservativeStep/before.glsl"
+  },
+  {
+    "key": "fn-159-raymarchRefined",
+    "title": "vec3 raymarchRefined(vec3 ro, vec3 rd, float tmin, float tmax, float stepScale, float voxelSize, int refineSteps)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-159-raymarchRefined/after.glsl",
+    "baseline": "showcases/raymarch/fn-159-raymarchRefined/before.glsl"
+  },
+  {
+    "key": "fn-160-calcNormal",
+    "title": "vec3 calcNormal(vec3 p, float eps)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-160-calcNormal/after.glsl",
+    "baseline": "showcases/raymarch/fn-160-calcNormal/before.glsl"
+  },
+  {
+    "key": "fn-161-softShadow",
+    "title": "float softShadow(vec3 ro, vec3 rd, float tmin, float tmax, float k)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-161-softShadow/after.glsl",
+    "baseline": "showcases/raymarch/fn-161-softShadow/before.glsl"
+  },
+  {
+    "key": "fn-162-calcAO",
+    "title": "float calcAO(vec3 p, vec3 n, float scale)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-162-calcAO/after.glsl",
+    "baseline": "showcases/raymarch/fn-162-calcAO/before.glsl"
+  },
+  {
+    "key": "fn-163-sdfThickness",
+    "title": "float sdfThickness(vec3 p, vec3 n, float maxDepth)",
+    "module": "raymarch",
+    "source": "showcases/raymarch/fn-163-sdfThickness/after.glsl",
+    "baseline": "showcases/raymarch/fn-163-sdfThickness/before.glsl"
+  },
+  {
+    "key": "fn-164-iPlane",
+    "title": "float iPlane(vec3 ro, vec3 rd, vec3 n, float h)",
+    "module": "intersect",
+    "source": "showcases/intersect/fn-164-iPlane/after.glsl",
+    "baseline": "showcases/intersect/fn-164-iPlane/before.glsl"
+  },
+  {
+    "key": "fn-165-iSphere",
+    "title": "vec2 iSphere(vec3 ro, vec3 rd, vec3 c, float r)",
+    "module": "intersect",
+    "source": "showcases/intersect/fn-165-iSphere/after.glsl",
+    "baseline": "showcases/intersect/fn-165-iSphere/before.glsl"
+  },
+  {
+    "key": "fn-166-iBox",
+    "title": "vec2 iBox(vec3 ro, vec3 rd, vec3 b)",
+    "module": "intersect",
+    "source": "showcases/intersect/fn-166-iBox/after.glsl",
+    "baseline": "showcases/intersect/fn-166-iBox/before.glsl"
+  },
+  {
+    "key": "fn-167-iEllipsoid",
+    "title": "vec2 iEllipsoid(vec3 ro, vec3 rd, vec3 radii)",
+    "module": "intersect",
+    "source": "showcases/intersect/fn-167-iEllipsoid/after.glsl",
+    "baseline": "showcases/intersect/fn-167-iEllipsoid/before.glsl"
+  },
+  {
+    "key": "fn-168-nullOrbitRate",
+    "title": "vec2 nullOrbitRate(vec2 state)",
+    "module": "relativity",
+    "source": "showcases/relativity/fn-168-nullOrbitRate/after.glsl",
+    "baseline": "showcases/relativity/fn-168-nullOrbitRate/before.glsl"
+  },
+  {
+    "key": "fn-169-nullOrbitStep",
+    "title": "vec2 nullOrbitStep(vec2 state, float angle)",
+    "module": "relativity",
+    "source": "showcases/relativity/fn-169-nullOrbitStep/after.glsl",
+    "baseline": "showcases/relativity/fn-169-nullOrbitStep/before.glsl"
+  },
+  {
+    "key": "fn-170-cameraMatrix",
+    "title": "mat3 cameraMatrix(vec3 ro, vec3 ta, float roll)",
+    "module": "camera",
+    "source": "showcases/camera/fn-170-cameraMatrix/after.glsl",
+    "baseline": "showcases/camera/fn-170-cameraMatrix/before.glsl"
+  },
+  {
+    "key": "fn-171-fovToFocal",
+    "title": "float fovToFocal(float fovDegrees)",
+    "module": "camera",
+    "source": "showcases/camera/fn-171-fovToFocal/after.glsl",
+    "baseline": "showcases/camera/fn-171-fovToFocal/before.glsl"
+  },
+  {
+    "key": "fn-172-cameraRay",
+    "title": "vec3 cameraRay(mat3 cam, vec2 uv, float focal)",
+    "module": "camera",
+    "source": "showcases/camera/fn-172-cameraRay/after.glsl",
+    "baseline": "showcases/camera/fn-172-cameraRay/before.glsl"
+  },
+  {
+    "key": "fn-173-thinLensRay",
+    "title": "void thinLensRay(mat3 cam, vec2 uv, float focal, float aperture, float focusDist, vec2 xi, inout vec3 ro, out vec3 rd)",
+    "module": "camera",
+    "source": "showcases/camera/fn-173-thinLensRay/after.glsl",
+    "baseline": "showcases/camera/fn-173-thinLensRay/before.glsl"
+  },
+  {
+    "key": "fn-174-orthoRay",
+    "title": "void orthoRay(mat3 cam, vec2 uv, float size, inout vec3 ro, out vec3 rd)",
+    "module": "camera",
+    "source": "showcases/camera/fn-174-orthoRay/after.glsl",
+    "baseline": "showcases/camera/fn-174-orthoRay/before.glsl"
+  },
+  {
+    "key": "fn-175-projectedErrorPx",
+    "title": "float projectedErrorPx(float worldError, float depth, float focal, float imageHeight)",
+    "module": "camera",
+    "source": "showcases/camera/fn-175-projectedErrorPx/after.glsl",
+    "baseline": "showcases/camera/fn-175-projectedErrorPx/before.glsl"
+  },
+  {
+    "key": "fn-176-splatCov3D",
+    "title": "mat3 splatCov3D(vec3 axis, float sigmaAlong, float sigmaAcross)",
+    "module": "splat",
+    "source": "showcases/splat/fn-176-splatCov3D/after.glsl",
+    "baseline": "showcases/splat/fn-176-splatCov3D/before.glsl"
+  },
+  {
+    "key": "fn-177-splatCov3D",
+    "title": "mat3 splatCov3D(mat3 basis, vec3 sigma)",
+    "module": "splat",
+    "source": "showcases/splat/fn-177-splatCov3D/after.glsl",
+    "baseline": "showcases/splat/fn-177-splatCov3D/before.glsl"
+  },
+  {
+    "key": "fn-178-splatEigenvalues2D",
+    "title": "vec2 splatEigenvalues2D(vec3 cov2D)",
+    "module": "splat",
+    "source": "showcases/splat/fn-178-splatEigenvalues2D/after.glsl",
+    "baseline": "showcases/splat/fn-178-splatEigenvalues2D/before.glsl"
+  },
+  {
+    "key": "fn-179-splatValidCov2D",
+    "title": "bool splatValidCov2D(vec3 cov2D, float maxVarPx)",
+    "module": "splat",
+    "source": "showcases/splat/fn-179-splatValidCov2D/after.glsl",
+    "baseline": "showcases/splat/fn-179-splatValidCov2D/before.glsl"
+  },
+  {
+    "key": "fn-180-splatClampFootprint",
+    "title": "vec4 splatClampFootprint(vec3 cov2D, float minVarPx, float maxVarPx, out float opacityScale)",
+    "module": "splat",
+    "source": "showcases/splat/fn-180-splatClampFootprint/after.glsl",
+    "baseline": "showcases/splat/fn-180-splatClampFootprint/before.glsl"
+  },
+  {
+    "key": "fn-181-splatProject2D",
+    "title": "bool splatProject2D(vec3 pWorld, mat3 cov3D, vec3 ro, mat3 cam, float focal, vec2 resolution, float nearZ, float nearFade, float minVarPx, float maxRadiusPx, out vec2 centerPx, out vec3 conic, out float radiusPx, out float viewDepth, out float opacityComp)",
+    "module": "splat",
+    "source": "showcases/splat/fn-181-splatProject2D/after.glsl",
+    "baseline": "showcases/splat/fn-181-splatProject2D/before.glsl"
+  },
+  {
+    "key": "fn-182-splatEval2D",
+    "title": "float splatEval2D(vec2 pixelOffsetPx, vec3 conic)",
+    "module": "splat",
+    "source": "showcases/splat/fn-182-splatEval2D/after.glsl",
+    "baseline": "showcases/splat/fn-182-splatEval2D/before.glsl"
+  },
+  {
+    "key": "fn-183-splatFrontToBackStep",
+    "title": "void splatFrontToBackStep(inout vec3 accumCol, inout float transmittance, vec3 radiance, float alpha)",
+    "module": "splat",
+    "source": "showcases/splat/fn-183-splatFrontToBackStep/after.glsl",
+    "baseline": "showcases/splat/fn-183-splatFrontToBackStep/before.glsl"
+  },
+  {
+    "key": "fn-184-fresnelSchlick",
+    "title": "vec3 fresnelSchlick(float u, vec3 f0)",
+    "module": "shading",
+    "source": "showcases/shading/fn-184-fresnelSchlick/after.glsl",
+    "baseline": "showcases/shading/fn-184-fresnelSchlick/before.glsl"
+  },
+  {
+    "key": "fn-185-distributionGGX",
+    "title": "float distributionGGX(float NoH, float alpha)",
+    "module": "shading",
+    "source": "showcases/shading/fn-185-distributionGGX/after.glsl",
+    "baseline": "showcases/shading/fn-185-distributionGGX/before.glsl"
+  },
+  {
+    "key": "fn-186-visibilitySmithGGX",
+    "title": "float visibilitySmithGGX(float NoV, float NoL, float alpha)",
+    "module": "shading",
+    "source": "showcases/shading/fn-186-visibilitySmithGGX/after.glsl",
+    "baseline": "showcases/shading/fn-186-visibilitySmithGGX/before.glsl"
+  },
+  {
+    "key": "fn-187-specularGGX",
+    "title": "vec3 specularGGX(vec3 n, vec3 v, vec3 l, float roughness, vec3 f0)",
+    "module": "shading",
+    "source": "showcases/shading/fn-187-specularGGX/after.glsl",
+    "baseline": "showcases/shading/fn-187-specularGGX/before.glsl"
+  },
+  {
+    "key": "fn-188-shadePBR",
+    "title": "vec3 shadePBR(vec3 n, vec3 v, vec3 l, vec3 albedo, float roughness, float metallic)",
+    "module": "shading",
+    "source": "showcases/shading/fn-188-shadePBR/after.glsl",
+    "baseline": "showcases/shading/fn-188-shadePBR/before.glsl"
+  },
+  {
+    "key": "fn-189-envBRDFApprox",
+    "title": "vec3 envBRDFApprox(vec3 f0, float NoV, float roughness)",
+    "module": "shading",
+    "source": "showcases/shading/fn-189-envBRDFApprox/after.glsl",
+    "baseline": "showcases/shading/fn-189-envBRDFApprox/before.glsl"
+  },
+  {
+    "key": "fn-190-wrapDiffuse",
+    "title": "float wrapDiffuse(vec3 n, vec3 l, float w)",
+    "module": "shading",
+    "source": "showcases/shading/fn-190-wrapDiffuse/after.glsl",
+    "baseline": "showcases/shading/fn-190-wrapDiffuse/before.glsl"
+  },
+  {
+    "key": "fn-191-hemisphereLight",
+    "title": "vec3 hemisphereLight(vec3 n, vec3 skyColor, vec3 groundColor)",
+    "module": "shading",
+    "source": "showcases/shading/fn-191-hemisphereLight/after.glsl",
+    "baseline": "showcases/shading/fn-191-hemisphereLight/before.glsl"
+  },
+  {
+    "key": "fn-192-translucency",
+    "title": "float translucency(vec3 n, vec3 v, vec3 l, float distortion, float power, float thickness)",
+    "module": "shading",
+    "source": "showcases/shading/fn-192-translucency/after.glsl",
+    "baseline": "showcases/shading/fn-192-translucency/before.glsl"
+  },
+  {
+    "key": "fn-193-rimLight",
+    "title": "float rimLight(vec3 n, vec3 v, float power)",
+    "module": "shading",
+    "source": "showcases/shading/fn-193-rimLight/after.glsl",
+    "baseline": "showcases/shading/fn-193-rimLight/before.glsl"
+  },
+  {
+    "key": "fn-194-diffusePatchWeight",
+    "title": "float diffusePatchWeight(vec3 point, vec3 normal, vec3 center, vec3 patchNormal, float area)",
+    "module": "shading",
+    "source": "showcases/shading/fn-194-diffusePatchWeight/after.glsl",
+    "baseline": "showcases/shading/fn-194-diffusePatchWeight/before.glsl"
+  },
+  {
+    "key": "fn-195-shBasisL1",
+    "title": "vec4 shBasisL1(vec3 d)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-195-shBasisL1/after.glsl",
+    "baseline": "showcases/transfer/fn-195-shBasisL1/before.glsl"
+  },
+  {
+    "key": "fn-196-shBasisL2",
+    "title": "void shBasisL2(vec3 d, out vec4 b0, out vec4 b1, out float b2)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-196-shBasisL2/after.glsl",
+    "baseline": "showcases/transfer/fn-196-shBasisL2/before.glsl"
+  },
+  {
+    "key": "fn-197-shBasisL3",
+    "title": "void shBasisL3(vec3 d, out vec4 b3a, out vec3 b3b)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-197-shBasisL3/after.glsl",
+    "baseline": "showcases/transfer/fn-197-shBasisL3/before.glsl"
+  },
+  {
+    "key": "fn-198-shEvalL2",
+    "title": "float shEvalL2(vec3 d, vec4 c0, vec4 c1, float c2)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-198-shEvalL2/after.glsl",
+    "baseline": "showcases/transfer/fn-198-shEvalL2/before.glsl"
+  },
+  {
+    "key": "fn-199-shEvalL2Windowed",
+    "title": "float shEvalL2Windowed(vec3 d, vec4 c0, vec4 c1, float c2, float window)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-199-shEvalL2Windowed/after.glsl",
+    "baseline": "showcases/transfer/fn-199-shEvalL2Windowed/before.glsl"
+  },
+  {
+    "key": "fn-200-shEvalL3",
+    "title": "float shEvalL3(vec3 d, vec4 c0, vec4 c1, float c2, vec4 c3a, vec3 c3b)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-200-shEvalL3/after.glsl",
+    "baseline": "showcases/transfer/fn-200-shEvalL3/before.glsl"
+  },
+  {
+    "key": "fn-201-shProjectLambertL2",
+    "title": "void shProjectLambertL2(vec3 n, out vec4 c0, out vec4 c1, out float c2)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-201-shProjectLambertL2/after.glsl",
+    "baseline": "showcases/transfer/fn-201-shProjectLambertL2/before.glsl"
+  },
+  {
+    "key": "fn-202-leafBeerTransmittance",
+    "title": "vec3 leafBeerTransmittance(vec3 baseTrans, vec3 absorbRate, float thicknessMask)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-202-leafBeerTransmittance/after.glsl",
+    "baseline": "showcases/transfer/fn-202-leafBeerTransmittance/before.glsl"
+  },
+  {
+    "key": "fn-203-shThinLeafTransfer",
+    "title": "vec3 shThinLeafTransfer(vec3 frontTransfer, vec3 backTransfer, bool isFront, float minValue)",
+    "module": "transfer",
+    "source": "showcases/transfer/fn-203-shThinLeafTransfer/after.glsl",
+    "baseline": "showcases/transfer/fn-203-shThinLeafTransfer/before.glsl"
+  },
+  {
+    "key": "fn-204-waterDispersion",
+    "title": "float waterDispersion(float k, float depth, float gravity)",
+    "module": "water",
+    "source": "showcases/water/fn-204-waterDispersion/after.glsl",
+    "baseline": "showcases/water/fn-204-waterDispersion/before.glsl"
+  },
+  {
+    "key": "fn-205-waterWaveD",
+    "title": "vec4 waterWaveD(vec2 xz, float time, vec2 direction, float wavelength, float amplitude, float depth, float footprint)",
+    "module": "water",
+    "source": "showcases/water/fn-205-waterWaveD/after.glsl",
+    "baseline": "showcases/water/fn-205-waterWaveD/before.glsl"
+  },
+  {
+    "key": "fn-206-fresnelDielectric",
+    "title": "float fresnelDielectric(float cosIncident, float etaIncident, float etaTransmitted)",
+    "module": "water",
+    "source": "showcases/water/fn-206-fresnelDielectric/after.glsl",
+    "baseline": "showcases/water/fn-206-fresnelDielectric/before.glsl"
+  },
+  {
+    "key": "fn-207-beerTransmittance",
+    "title": "vec3 beerTransmittance(vec3 extinction, float pathLength)",
+    "module": "water",
+    "source": "showcases/water/fn-207-beerTransmittance/after.glsl",
+    "baseline": "showcases/water/fn-207-beerTransmittance/before.glsl"
+  },
+  {
+    "key": "fn-208-currentBend",
+    "title": "float currentBend(float heightFraction, float amplitude, float phase)",
+    "module": "water",
+    "source": "showcases/water/fn-208-currentBend/after.glsl",
+    "baseline": "showcases/water/fn-208-currentBend/before.glsl"
+  },
+  {
+    "key": "fn-209-causticLace",
+    "title": "float causticLace(vec2 p, float time, float footprint)",
+    "module": "water",
+    "source": "showcases/water/fn-209-causticLace/after.glsl",
+    "baseline": "showcases/water/fn-209-causticLace/before.glsl"
+  },
+  {
+    "key": "fn-210-channelCrossSection",
+    "title": "vec2 channelCrossSection(float dist, float floorWidth, float halfWidth, float bedDepth, float bankHeight)",
+    "module": "water",
+    "source": "showcases/water/fn-210-channelCrossSection/after.glsl",
+    "baseline": "showcases/water/fn-210-channelCrossSection/before.glsl"
+  },
+  {
+    "key": "fn-211-shorelineWaveMask",
+    "title": "vec2 shorelineWaveMask(float shoreDist, float waterDepth, float time, float wavelength, float footprint)",
+    "module": "water",
+    "source": "showcases/water/fn-211-shorelineWaveMask/after.glsl",
+    "baseline": "showcases/water/fn-211-shorelineWaveMask/before.glsl"
+  },
+  {
+    "key": "fn-212-foliageSpringHarmonic",
+    "title": "float foliageSpringHarmonic(float phase, float n)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-212-foliageSpringHarmonic/after.glsl",
+    "baseline": "showcases/foliage/fn-212-foliageSpringHarmonic/before.glsl"
+  },
+  {
+    "key": "fn-213-foliageWindFrame",
+    "title": "mat3 foliageWindFrame(vec3 axis, vec3 bendDir)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-213-foliageWindFrame/after.glsl",
+    "baseline": "showcases/foliage/fn-213-foliageWindFrame/before.glsl"
+  },
+  {
+    "key": "fn-214-foliageWindGust",
+    "title": "vec3 foliageWindGust(float seconds, float period, float intensity, float flutterPhase)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-214-foliageWindGust/after.glsl",
+    "baseline": "showcases/foliage/fn-214-foliageWindGust/before.glsl"
+  },
+  {
+    "key": "fn-215-foliageCombineWindContact",
+    "title": "vec4 foliageCombineWindContact(vec2 windBendXZ, float windRoll, vec2 contactDispXZ, float contactWeight)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-215-foliageCombineWindContact/after.glsl",
+    "baseline": "showcases/foliage/fn-215-foliageCombineWindContact/before.glsl"
+  },
+  {
+    "key": "fn-216-foliageDeformPoint",
+    "title": "vec3 foliageDeformPoint(vec3 point, vec3 anchor, mat3 frame, float span, vec2 pose, float flatten)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-216-foliageDeformPoint/after.glsl",
+    "baseline": "showcases/foliage/fn-216-foliageDeformPoint/before.glsl"
+  },
+  {
+    "key": "fn-217-foliageDeformNormal",
+    "title": "vec3 foliageDeformNormal(vec3 point, vec3 normal, vec3 anchor, mat3 frame, float span, vec2 pose, float flatten)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-217-foliageDeformNormal/after.glsl",
+    "baseline": "showcases/foliage/fn-217-foliageDeformNormal/before.glsl"
+  },
+  {
+    "key": "fn-218-foliageRestPoint",
+    "title": "vec3 foliageRestPoint(vec3 point, vec3 anchor, mat3 frame, float span, vec2 pose, float flatten)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-218-foliageRestPoint/after.glsl",
+    "baseline": "showcases/foliage/fn-218-foliageRestPoint/before.glsl"
+  },
+  {
+    "key": "fn-219-foliageMarchScale",
+    "title": "float foliageMarchScale(float queryRadius, float span, vec2 pose, float flatten)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-219-foliageMarchScale/after.glsl",
+    "baseline": "showcases/foliage/fn-219-foliageMarchScale/before.glsl"
+  },
+  {
+    "key": "fn-220-foliageToroidalTexel",
+    "title": "ivec2 foliageToroidalTexel(ivec2 cell, ivec2 dim)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-220-foliageToroidalTexel/after.glsl",
+    "baseline": "showcases/foliage/fn-220-foliageToroidalTexel/before.glsl"
+  },
+  {
+    "key": "fn-221-foliageCellToWorld",
+    "title": "ivec2 foliageCellToWorld(ivec2 texel, ivec2 originCell, ivec2 dim)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-221-foliageCellToWorld/after.glsl",
+    "baseline": "showcases/foliage/fn-221-foliageCellToWorld/before.glsl"
+  },
+  {
+    "key": "fn-222-foliageCellInWindow",
+    "title": "bool foliageCellInWindow(ivec2 worldCell, ivec2 originCell, ivec2 dim)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-222-foliageCellInWindow/after.glsl",
+    "baseline": "showcases/foliage/fn-222-foliageCellInWindow/before.glsl"
+  },
+  {
+    "key": "fn-223-foliagePackVelocity",
+    "title": "float foliagePackVelocity(vec2 vel, float maxSpeed)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-223-foliagePackVelocity/after.glsl",
+    "baseline": "showcases/foliage/fn-223-foliagePackVelocity/before.glsl"
+  },
+  {
+    "key": "fn-224-foliageUnpackVelocity",
+    "title": "vec2 foliageUnpackVelocity(float packed, float maxSpeed)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-224-foliageUnpackVelocity/after.glsl",
+    "baseline": "showcases/foliage/fn-224-foliageUnpackVelocity/before.glsl"
+  },
+  {
+    "key": "fn-225-foliageContactStep",
+    "title": "vec4 foliageContactStep(vec4 prevState, vec2 pushDisp, float pushWeight, float contactMask, float dt, float omega, float weightDecay, float maxDisp, float maxSpeed)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-225-foliageContactStep/after.glsl",
+    "baseline": "showcases/foliage/fn-225-foliageContactStep/before.glsl"
+  },
+  {
+    "key": "fn-226-foliageSampleContact",
+    "title": "vec3 foliageSampleContact(sampler2D field, vec2 worldXZ, ivec2 originCell, float cellSize, ivec2 dim)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-226-foliageSampleContact/after.glsl",
+    "baseline": "showcases/foliage/fn-226-foliageSampleContact/before.glsl"
+  },
+  {
+    "key": "fn-227-foliageCoverNormal",
+    "title": "vec3 foliageCoverNormal(vec3 groundNormal, vec2 totalDispXZ, float contactWeight, float tiltStrength)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-227-foliageCoverNormal/after.glsl",
+    "baseline": "showcases/foliage/fn-227-foliageCoverNormal/before.glsl"
+  },
+  {
+    "key": "fn-228-foliageCoverAO",
+    "title": "float foliageCoverAO(float contactWeight, float minAO)",
+    "module": "foliage",
+    "source": "showcases/foliage/fn-228-foliageCoverAO/after.glsl",
+    "baseline": "showcases/foliage/fn-228-foliageCoverAO/before.glsl"
+  },
+  {
+    "key": "fn-229-srgbToLinear",
+    "title": "vec3 srgbToLinear(vec3 c)",
+    "module": "color",
+    "source": "showcases/color/fn-229-srgbToLinear/after.glsl",
+    "baseline": "showcases/color/fn-229-srgbToLinear/before.glsl"
+  },
+  {
+    "key": "fn-230-linearToSrgb",
+    "title": "vec3 linearToSrgb(vec3 c)",
+    "module": "color",
+    "source": "showcases/color/fn-230-linearToSrgb/after.glsl",
+    "baseline": "showcases/color/fn-230-linearToSrgb/before.glsl"
+  },
+  {
+    "key": "fn-231-luminance",
+    "title": "float luminance(vec3 c)",
+    "module": "color",
+    "source": "showcases/color/fn-231-luminance/after.glsl",
+    "baseline": "showcases/color/fn-231-luminance/before.glsl"
+  },
+  {
+    "key": "fn-232-saturation",
+    "title": "vec3 saturation(vec3 c, float s)",
+    "module": "color",
+    "source": "showcases/color/fn-232-saturation/after.glsl",
+    "baseline": "showcases/color/fn-232-saturation/before.glsl"
+  },
+  {
+    "key": "fn-233-linearSrgbToOklab",
+    "title": "vec3 linearSrgbToOklab(vec3 c)",
+    "module": "color",
+    "source": "showcases/color/fn-233-linearSrgbToOklab/after.glsl",
+    "baseline": "showcases/color/fn-233-linearSrgbToOklab/before.glsl"
+  },
+  {
+    "key": "fn-234-oklabToLinearSrgb",
+    "title": "vec3 oklabToLinearSrgb(vec3 lab)",
+    "module": "color",
+    "source": "showcases/color/fn-234-oklabToLinearSrgb/after.glsl",
+    "baseline": "showcases/color/fn-234-oklabToLinearSrgb/before.glsl"
+  },
+  {
+    "key": "fn-235-mixOklab",
+    "title": "vec3 mixOklab(vec3 a, vec3 b, float t)",
+    "module": "color",
+    "source": "showcases/color/fn-235-mixOklab/after.glsl",
+    "baseline": "showcases/color/fn-235-mixOklab/before.glsl"
+  },
+  {
+    "key": "fn-236-oklchToLinearSrgb",
+    "title": "vec3 oklchToLinearSrgb(vec3 lch)",
+    "module": "color",
+    "source": "showcases/color/fn-236-oklchToLinearSrgb/after.glsl",
+    "baseline": "showcases/color/fn-236-oklchToLinearSrgb/before.glsl"
+  },
+  {
+    "key": "fn-237-cosinePalette",
+    "title": "vec3 cosinePalette(float t, vec3 a, vec3 b, vec3 c, vec3 d)",
+    "module": "color",
+    "source": "showcases/color/fn-237-cosinePalette/after.glsl",
+    "baseline": "showcases/color/fn-237-cosinePalette/before.glsl"
+  },
+  {
+    "key": "fn-238-blackbody",
+    "title": "vec3 blackbody(float kelvin)",
+    "module": "color",
+    "source": "showcases/color/fn-238-blackbody/after.glsl",
+    "baseline": "showcases/color/fn-238-blackbody/before.glsl"
+  },
+  {
+    "key": "fn-239-braggPeakNm",
+    "title": "float braggPeakNm(float periodNm, float n, float cosIncidence)",
+    "module": "color",
+    "source": "showcases/color/fn-239-braggPeakNm/after.glsl",
+    "baseline": "showcases/color/fn-239-braggPeakNm/before.glsl"
+  },
+  {
+    "key": "fn-240-tonemapAgX",
+    "title": "vec3 tonemapAgX(vec3 c)",
+    "module": "tonemap",
+    "source": "showcases/tonemap/fn-240-tonemapAgX/after.glsl",
+    "baseline": "showcases/tonemap/fn-240-tonemapAgX/before.glsl"
+  },
+  {
+    "key": "fn-241-tonemapAgXPunchy",
+    "title": "vec3 tonemapAgXPunchy(vec3 c)",
+    "module": "tonemap",
+    "source": "showcases/tonemap/fn-241-tonemapAgXPunchy/after.glsl",
+    "baseline": "showcases/tonemap/fn-241-tonemapAgXPunchy/before.glsl"
+  },
+  {
+    "key": "fn-242-tonemapNeutral",
+    "title": "vec3 tonemapNeutral(vec3 c)",
+    "module": "tonemap",
+    "source": "showcases/tonemap/fn-242-tonemapNeutral/after.glsl",
+    "baseline": "showcases/tonemap/fn-242-tonemapNeutral/before.glsl"
+  },
+  {
+    "key": "fn-243-tonemapACES",
+    "title": "vec3 tonemapACES(vec3 c)",
+    "module": "tonemap",
+    "source": "showcases/tonemap/fn-243-tonemapACES/after.glsl",
+    "baseline": "showcases/tonemap/fn-243-tonemapACES/before.glsl"
+  },
+  {
+    "key": "fn-244-tonemapReinhard",
+    "title": "vec3 tonemapReinhard(vec3 c, float white)",
+    "module": "tonemap",
+    "source": "showcases/tonemap/fn-244-tonemapReinhard/after.glsl",
+    "baseline": "showcases/tonemap/fn-244-tonemapReinhard/before.glsl"
+  },
+  {
+    "key": "fn-245-phaseIsotropic",
+    "title": "float phaseIsotropic()",
+    "module": "volume",
+    "source": "showcases/volume/fn-245-phaseIsotropic/after.glsl",
+    "baseline": "showcases/volume/fn-245-phaseIsotropic/before.glsl"
+  },
+  {
+    "key": "fn-246-phaseRayleigh",
+    "title": "float phaseRayleigh(float mu)",
+    "module": "volume",
+    "source": "showcases/volume/fn-246-phaseRayleigh/after.glsl",
+    "baseline": "showcases/volume/fn-246-phaseRayleigh/before.glsl"
+  },
+  {
+    "key": "fn-247-phaseHG",
+    "title": "float phaseHG(float mu, float g)",
+    "module": "volume",
+    "source": "showcases/volume/fn-247-phaseHG/after.glsl",
+    "baseline": "showcases/volume/fn-247-phaseHG/before.glsl"
+  },
+  {
+    "key": "fn-248-phaseDualHG",
+    "title": "float phaseDualHG(float mu, float gF, float gB, float w)",
+    "module": "volume",
+    "source": "showcases/volume/fn-248-phaseDualHG/after.glsl",
+    "baseline": "showcases/volume/fn-248-phaseDualHG/before.glsl"
+  },
+  {
+    "key": "fn-249-phaseCornetteShanks",
+    "title": "float phaseCornetteShanks(float mu, float g)",
+    "module": "volume",
+    "source": "showcases/volume/fn-249-phaseCornetteShanks/after.glsl",
+    "baseline": "showcases/volume/fn-249-phaseCornetteShanks/before.glsl"
+  },
+  {
+    "key": "fn-250-beerPowder",
+    "title": "float beerPowder(float d)",
+    "module": "volume",
+    "source": "showcases/volume/fn-250-beerPowder/after.glsl",
+    "baseline": "showcases/volume/fn-250-beerPowder/before.glsl"
+  },
+  {
+    "key": "fn-251-volumeStep",
+    "title": "void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds)",
+    "module": "volume",
+    "source": "showcases/volume/fn-251-volumeStep/after.glsl",
+    "baseline": "showcases/volume/fn-251-volumeStep/before.glsl"
+  },
+  {
+    "key": "fn-252-distanceFog",
+    "title": "float distanceFog(float t, float density)",
+    "module": "volume",
+    "source": "showcases/volume/fn-252-distanceFog/after.glsl",
+    "baseline": "showcases/volume/fn-252-distanceFog/before.glsl"
+  },
+  {
+    "key": "fn-253-heightFog",
+    "title": "float heightFog(vec3 ro, vec3 rd, float t, float a, float b)",
+    "module": "volume",
+    "source": "showcases/volume/fn-253-heightFog/after.glsl",
+    "baseline": "showcases/volume/fn-253-heightFog/before.glsl"
+  },
+  {
+    "key": "fn-254-slabTransmittance",
+    "title": "float slabTransmittance(float sigmaT, float distance)",
+    "module": "volume",
+    "source": "showcases/volume/fn-254-slabTransmittance/after.glsl",
+    "baseline": "showcases/volume/fn-254-slabTransmittance/before.glsl"
+  },
+  {
+    "key": "fn-255-volumeBoxBounds",
+    "title": "vec2 volumeBoxBounds(vec3 ro, vec3 rd, vec3 boxMin, vec3 boxMax, float tMax)",
+    "module": "volume",
+    "source": "showcases/volume/fn-255-volumeBoxBounds/after.glsl",
+    "baseline": "showcases/volume/fn-255-volumeBoxBounds/before.glsl"
+  },
+  {
+    "key": "fn-256-quadratureStep",
+    "title": "float quadratureStep(inout float opticalDepth, float sigmaT, float ds)",
+    "module": "volume",
+    "source": "showcases/volume/fn-256-quadratureStep/after.glsl",
+    "baseline": "showcases/volume/fn-256-quadratureStep/before.glsl"
+  },
+  {
+    "key": "fn-257-deltaTrackFreeFlight",
+    "title": "float deltaTrackFreeFlight(float majorant, float u)",
+    "module": "volume",
+    "source": "showcases/volume/fn-257-deltaTrackFreeFlight/after.glsl",
+    "baseline": "showcases/volume/fn-257-deltaTrackFreeFlight/before.glsl"
+  },
+  {
+    "key": "fn-258-ratioTrackNullWeight",
+    "title": "float ratioTrackNullWeight(float sigmaT, float majorant, inout int boundViolations)",
+    "module": "volume",
+    "source": "showcases/volume/fn-258-ratioTrackNullWeight/after.glsl",
+    "baseline": "showcases/volume/fn-258-ratioTrackNullWeight/before.glsl"
+  },
+  {
+    "key": "fn-259-ratioTrackStep",
+    "title": "void ratioTrackStep(inout float transmittance, float sigmaT, float majorant, inout int randomEvents, inout int boundViolations)",
+    "module": "volume",
+    "source": "showcases/volume/fn-259-ratioTrackStep/after.glsl",
+    "baseline": "showcases/volume/fn-259-ratioTrackStep/before.glsl"
+  },
+  {
+    "key": "fn-260-deltaTrackAccept",
+    "title": "bool deltaTrackAccept(float sigmaT, float majorant, float uAccept, inout int randomEvents, inout int boundViolations)",
+    "module": "volume",
+    "source": "showcases/volume/fn-260-deltaTrackAccept/after.glsl",
+    "baseline": "showcases/volume/fn-260-deltaTrackAccept/before.glsl"
+  },
+  {
+    "key": "fn-261-atlasCoord3D",
+    "title": "ivec2 atlasCoord3D(ivec3 idx, ivec3 dims, int slicesPerRow)",
+    "module": "volume",
+    "source": "showcases/volume/fn-261-atlasCoord3D/after.glsl",
+    "baseline": "showcases/volume/fn-261-atlasCoord3D/before.glsl"
+  },
+  {
+    "key": "fn-262-trilinearCornerMax",
+    "title": "float trilinearCornerMax(float c000, float c100, float c010, float c110, float c001, float c101, float c011, float c111)",
+    "module": "volume",
+    "source": "showcases/volume/fn-262-trilinearCornerMax/after.glsl",
+    "baseline": "showcases/volume/fn-262-trilinearCornerMax/before.glsl"
+  },
+  {
+    "key": "fn-263-sampleTrilinearAtlas",
+    "title": "float sampleTrilinearAtlas(sampler2D atlas, vec3 p, vec3 boxMin, vec3 boxMax, ivec3 cellDims, int slicesPerRow, ivec3 minCell, ivec3 maxCell)",
+    "module": "volume",
+    "source": "showcases/volume/fn-263-sampleTrilinearAtlas/after.glsl",
+    "baseline": "showcases/volume/fn-263-sampleTrilinearAtlas/before.glsl"
+  },
+  {
+    "key": "fn-264-sampleTrilinearAtlas",
+    "title": "float sampleTrilinearAtlas(sampler2D atlas, vec3 p, vec3 boxMin, vec3 boxMax, ivec3 cellDims, int slicesPerRow)",
+    "module": "volume",
+    "source": "showcases/volume/fn-264-sampleTrilinearAtlas/after.glsl",
+    "baseline": "showcases/volume/fn-264-sampleTrilinearAtlas/before.glsl"
+  },
+  {
+    "key": "fn-265-brickMajorantFetch",
+    "title": "float brickMajorantFetch(sampler2D atlas, ivec3 brick, ivec3 brickDims, int slicesPerRow, int yOffset)",
+    "module": "volume",
+    "source": "showcases/volume/fn-265-brickMajorantFetch/after.glsl",
+    "baseline": "showcases/volume/fn-265-brickMajorantFetch/before.glsl"
+  },
+  {
+    "key": "fn-266-brickDdaInit",
+    "title": "void brickDdaInit(vec3 ro, vec3 rd, float tEnter, vec3 boxMin, vec3 boxMax, ivec3 brickDims, out ivec3 brick, out ivec3 stepDir, out vec3 tNext, out vec3 tDelta)",
+    "module": "volume",
+    "source": "showcases/volume/fn-266-brickDdaInit/after.glsl",
+    "baseline": "showcases/volume/fn-266-brickDdaInit/before.glsl"
+  },
+  {
+    "key": "fn-267-brickDdaNextT",
+    "title": "float brickDdaNextT(vec3 tNext)",
+    "module": "volume",
+    "source": "showcases/volume/fn-267-brickDdaNextT/after.glsl",
+    "baseline": "showcases/volume/fn-267-brickDdaNextT/before.glsl"
+  },
+  {
+    "key": "fn-268-brickDdaStep",
+    "title": "void brickDdaStep(inout ivec3 brick, ivec3 stepDir, inout vec3 tNext, vec3 tDelta)",
+    "module": "volume",
+    "source": "showcases/volume/fn-268-brickDdaStep/after.glsl",
+    "baseline": "showcases/volume/fn-268-brickDdaStep/before.glsl"
+  },
+  {
+    "key": "fn-269-brickInBounds",
+    "title": "bool brickInBounds(ivec3 brick, ivec3 brickDims)",
+    "module": "volume",
+    "source": "showcases/volume/fn-269-brickInBounds/after.glsl",
+    "baseline": "showcases/volume/fn-269-brickInBounds/before.glsl"
+  },
+  {
+    "key": "fn-270-simpleSky",
+    "title": "vec3 simpleSky(vec3 rd, vec3 sunDir)",
+    "module": "atmosphere",
+    "source": "showcases/atmosphere/fn-270-simpleSky/after.glsl",
+    "baseline": "showcases/atmosphere/fn-270-simpleSky/before.glsl"
+  },
+  {
+    "key": "fn-271-sunDisk",
+    "title": "vec3 sunDisk(vec3 rd, vec3 sunDir, float angularRadius, float pixelAngle)",
+    "module": "atmosphere",
+    "source": "showcases/atmosphere/fn-271-sunDisk/after.glsl",
+    "baseline": "showcases/atmosphere/fn-271-sunDisk/before.glsl"
+  },
+  {
+    "key": "fn-272-atmosphereDensity",
+    "title": "vec3 atmosphereDensity(float h)",
+    "module": "atmosphere",
+    "source": "showcases/atmosphere/fn-272-atmosphereDensity/after.glsl",
+    "baseline": "showcases/atmosphere/fn-272-atmosphereDensity/before.glsl"
+  },
+  {
+    "key": "fn-273-atmosphereExtinction",
+    "title": "vec3 atmosphereExtinction(vec3 density)",
+    "module": "atmosphere",
+    "source": "showcases/atmosphere/fn-273-atmosphereExtinction/after.glsl",
+    "baseline": "showcases/atmosphere/fn-273-atmosphereExtinction/before.glsl"
+  },
+  {
+    "key": "fn-274-atmosphereSky",
+    "title": "vec3 atmosphereSky(vec3 rd, vec3 sunDir, float viewHeightKm, float sunIntensity)",
+    "module": "atmosphere",
+    "source": "showcases/atmosphere/fn-274-atmosphereSky/after.glsl",
+    "baseline": "showcases/atmosphere/fn-274-atmosphereSky/before.glsl"
+  },
+  {
+    "key": "fn-275-lunarDiskLight",
+    "title": "float lunarDiskLight(vec2 xy, vec3 lightDirection)",
+    "module": "atmosphere",
+    "source": "showcases/atmosphere/fn-275-lunarDiskLight/after.glsl",
+    "baseline": "showcases/atmosphere/fn-275-lunarDiskLight/before.glsl"
+  },
+  {
+    "key": "fn-276-fillAA",
+    "title": "float fillAA(float d)",
+    "module": "post",
+    "source": "showcases/post/fn-276-fillAA/after.glsl",
+    "baseline": "showcases/post/fn-276-fillAA/before.glsl"
+  },
+  {
+    "key": "fn-277-fillAA",
+    "title": "float fillAA(float d, float px)",
+    "module": "post",
+    "source": "showcases/post/fn-277-fillAA/after.glsl",
+    "baseline": "showcases/post/fn-277-fillAA/before.glsl"
+  },
+  {
+    "key": "fn-278-strokeAA",
+    "title": "float strokeAA(float d, float hw, float px)",
+    "module": "post",
+    "source": "showcases/post/fn-278-strokeAA/after.glsl",
+    "baseline": "showcases/post/fn-278-strokeAA/before.glsl"
+  },
+  {
+    "key": "fn-279-aaOffset",
+    "title": "vec2 aaOffset(int i)",
+    "module": "post",
+    "source": "showcases/post/fn-279-aaOffset/after.glsl",
+    "baseline": "showcases/post/fn-279-aaOffset/before.glsl"
+  },
+  {
+    "key": "fn-280-vignette",
+    "title": "float vignette(vec2 uv, float focal)",
+    "module": "post",
+    "source": "showcases/post/fn-280-vignette/after.glsl",
+    "baseline": "showcases/post/fn-280-vignette/before.glsl"
+  },
+  {
+    "key": "fn-281-filmGrain",
+    "title": "vec3 filmGrain(vec3 col, float amount, float n)",
+    "module": "post",
+    "source": "showcases/post/fn-281-filmGrain/after.glsl",
+    "baseline": "showcases/post/fn-281-filmGrain/before.glsl"
+  },
+  {
+    "key": "fn-282-ditherTPDF",
+    "title": "vec3 ditherTPDF(vec2 fragCoord, int frame)",
+    "module": "post",
+    "source": "showcases/post/fn-282-ditherTPDF/after.glsl",
+    "baseline": "showcases/post/fn-282-ditherTPDF/before.glsl"
+  },
+  {
+    "key": "fn-283-temporalProjectUV",
+    "title": "vec3 temporalProjectUV(vec3 worldPos, vec3 ro, mat3 cam, float focal, float aspect)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-283-temporalProjectUV/after.glsl",
+    "baseline": "showcases/temporal/fn-283-temporalProjectUV/before.glsl"
+  },
+  {
+    "key": "fn-284-temporalUnprojectZ",
+    "title": "vec3 temporalUnprojectZ(vec2 texUv, float forwardDepth, vec3 ro, mat3 cam, float focal, float aspect)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-284-temporalUnprojectZ/after.glsl",
+    "baseline": "showcases/temporal/fn-284-temporalUnprojectZ/before.glsl"
+  },
+  {
+    "key": "fn-285-temporalProjectDirection",
+    "title": "vec3 temporalProjectDirection(vec3 rd, mat3 cam, float focal, float aspect)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-285-temporalProjectDirection/after.glsl",
+    "baseline": "showcases/temporal/fn-285-temporalProjectDirection/before.glsl"
+  },
+  {
+    "key": "fn-286-temporalVirtualReflectionHit",
+    "title": "vec3 temporalVirtualReflectionHit(vec3 ro, vec3 hitPos, float reflRayLen)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-286-temporalVirtualReflectionHit/after.glsl",
+    "baseline": "showcases/temporal/fn-286-temporalVirtualReflectionHit/before.glsl"
+  },
+  {
+    "key": "fn-287-temporalReflectionValid",
+    "title": "bool temporalReflectionValid(float curvature, float reflRayLen, float maxCurvature)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-287-temporalReflectionValid/after.glsl",
+    "baseline": "showcases/temporal/fn-287-temporalReflectionValid/before.glsl"
+  },
+  {
+    "key": "fn-288-temporalInBounds",
+    "title": "bool temporalInBounds(vec2 texUv)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-288-temporalInBounds/after.glsl",
+    "baseline": "showcases/temporal/fn-288-temporalInBounds/before.glsl"
+  },
+  {
+    "key": "fn-289-temporalDepthValid",
+    "title": "bool temporalDepthValid(float expectedDepth, float prevDepth, float relTol, float absTol)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-289-temporalDepthValid/after.glsl",
+    "baseline": "showcases/temporal/fn-289-temporalDepthValid/before.glsl"
+  },
+  {
+    "key": "fn-290-temporalFeatureValid",
+    "title": "bool temporalFeatureValid(float curId, float prevId)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-290-temporalFeatureValid/after.glsl",
+    "baseline": "showcases/temporal/fn-290-temporalFeatureValid/before.glsl"
+  },
+  {
+    "key": "fn-291-temporalHistoryAge",
+    "title": "float temporalHistoryAge(float prevAge, bool valid, bool reset, float maxAge)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-291-temporalHistoryAge/after.glsl",
+    "baseline": "showcases/temporal/fn-291-temporalHistoryAge/before.glsl"
+  },
+  {
+    "key": "fn-292-temporalBlendWeight",
+    "title": "float temporalBlendWeight(float age, float minAlpha, bool valid, bool reset)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-292-temporalBlendWeight/after.glsl",
+    "baseline": "showcases/temporal/fn-292-temporalBlendWeight/before.glsl"
+  },
+  {
+    "key": "fn-293-temporalToneCompress",
+    "title": "vec3 temporalToneCompress(vec3 c)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-293-temporalToneCompress/after.glsl",
+    "baseline": "showcases/temporal/fn-293-temporalToneCompress/before.glsl"
+  },
+  {
+    "key": "fn-294-temporalToneExpand",
+    "title": "vec3 temporalToneExpand(vec3 c)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-294-temporalToneExpand/after.glsl",
+    "baseline": "showcases/temporal/fn-294-temporalToneExpand/before.glsl"
+  },
+  {
+    "key": "fn-295-temporalRgbToYCoCg",
+    "title": "vec3 temporalRgbToYCoCg(vec3 c)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-295-temporalRgbToYCoCg/after.glsl",
+    "baseline": "showcases/temporal/fn-295-temporalRgbToYCoCg/before.glsl"
+  },
+  {
+    "key": "fn-296-temporalYCoCgToRgb",
+    "title": "vec3 temporalYCoCgToRgb(vec3 ycocg)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-296-temporalYCoCgToRgb/after.glsl",
+    "baseline": "showcases/temporal/fn-296-temporalYCoCgToRgb/before.glsl"
+  },
+  {
+    "key": "fn-297-temporalClipVariance",
+    "title": "vec3 temporalClipVariance(vec3 hist, vec3 meanVal, vec3 sigmaVal, float gamma)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-297-temporalClipVariance/after.glsl",
+    "baseline": "showcases/temporal/fn-297-temporalClipVariance/before.glsl"
+  },
+  {
+    "key": "fn-298-temporalLuminance",
+    "title": "float temporalLuminance(vec3 linearRgb)",
+    "module": "temporal",
+    "source": "showcases/temporal/fn-298-temporalLuminance/after.glsl",
+    "baseline": "showcases/temporal/fn-298-temporalLuminance/before.glsl"
+  },
+  {
+    "key": "fn-299-debugDistance",
+    "title": "vec3 debugDistance(float d)",
+    "module": "debug",
+    "source": "showcases/debug/fn-299-debugDistance/after.glsl",
+    "baseline": "showcases/debug/fn-299-debugDistance/before.glsl"
+  },
+  {
+    "key": "fn-300-debugNormal",
+    "title": "vec3 debugNormal(vec3 n)",
+    "module": "debug",
+    "source": "showcases/debug/fn-300-debugNormal/after.glsl",
+    "baseline": "showcases/debug/fn-300-debugNormal/before.glsl"
+  },
+  {
+    "key": "fn-301-debugIdColor",
+    "title": "vec3 debugIdColor(float id)",
+    "module": "debug",
+    "source": "showcases/debug/fn-301-debugIdColor/after.glsl",
+    "baseline": "showcases/debug/fn-301-debugIdColor/before.glsl"
+  },
+  {
+    "key": "fn-302-debugHeat",
+    "title": "vec3 debugHeat(float t)",
+    "module": "debug",
+    "source": "showcases/debug/fn-302-debugHeat/after.glsl",
+    "baseline": "showcases/debug/fn-302-debugHeat/before.glsl"
+  },
+  {
+    "key": "pass-alpine-cache",
+    "title": "Alpine Cache",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-alpine-cache/after.glsl",
+    "baseline": "showcases/multipass/pass-alpine-cache/before.glsl"
+  },
+  {
+    "key": "pass-curled-leaf",
+    "title": "Curled Leaf",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-curled-leaf/after.glsl",
+    "baseline": "showcases/multipass/pass-curled-leaf/before.glsl"
+  },
+  {
+    "key": "pass-duct-smoke",
+    "title": "Duct Smoke",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-duct-smoke/after.glsl",
+    "baseline": "showcases/multipass/pass-duct-smoke/before.glsl"
+  },
+  {
+    "key": "pass-forest-lod",
+    "title": "Forest Lod",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-forest-lod/after.glsl",
+    "baseline": "showcases/multipass/pass-forest-lod/before.glsl"
+  },
+  {
+    "key": "pass-grass-contact",
+    "title": "Grass Contact",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-grass-contact/after.glsl",
+    "baseline": "showcases/multipass/pass-grass-contact/before.glsl"
+  },
+  {
+    "key": "pass-jfa-2d-slice",
+    "title": "Jfa 2D Slice",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-jfa-2d-slice/after.glsl",
+    "baseline": "showcases/multipass/pass-jfa-2d-slice/before.glsl"
+  },
+  {
+    "key": "pass-mesh-sdf-baker",
+    "title": "Mesh Sdf Baker",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-mesh-sdf-baker/after.glsl",
+    "baseline": "showcases/multipass/pass-mesh-sdf-baker/before.glsl"
+  },
+  {
+    "key": "pass-reaction-diffusion",
+    "title": "Reaction Diffusion",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-reaction-diffusion/after.glsl",
+    "baseline": "showcases/multipass/pass-reaction-diffusion/before.glsl"
+  },
+  {
+    "key": "pass-room-radiosity",
+    "title": "Room Radiosity",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-room-radiosity/after.glsl",
+    "baseline": "showcases/multipass/pass-room-radiosity/before.glsl"
+  },
+  {
+    "key": "pass-sparse-volume-grid",
+    "title": "Sparse Volume Grid",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-sparse-volume-grid/after.glsl",
+    "baseline": "showcases/multipass/pass-sparse-volume-grid/before.glsl"
+  },
+  {
+    "key": "pass-temporal-slate-reed",
+    "title": "Temporal Slate Reed",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-temporal-slate-reed/after.glsl",
+    "baseline": "showcases/multipass/pass-temporal-slate-reed/before.glsl"
+  },
+  {
+    "key": "pass-terrain-lod",
+    "title": "Terrain Lod",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-terrain-lod/after.glsl",
+    "baseline": "showcases/multipass/pass-terrain-lod/before.glsl"
+  },
+  {
+    "key": "pass-tidal-inlet",
+    "title": "Tidal Inlet",
+    "module": "multipass",
+    "source": "showcases/multipass/pass-tidal-inlet/after.glsl",
+    "baseline": "showcases/multipass/pass-tidal-inlet/before.glsl"
+  },
+  {
+    "key": "world-dive",
+    "title": "Dive",
+    "module": "world",
+    "source": "showcases/world/world-dive/after.glsl",
+    "baseline": "showcases/world/world-dive/before.glsl"
+  },
+  {
+    "key": "world-landscape-engine",
+    "title": "Landscape Engine",
+    "module": "world",
+    "source": "showcases/world/world-landscape-engine/after.glsl",
+    "baseline": "showcases/world/world-landscape-engine/before.glsl"
+  }
+]

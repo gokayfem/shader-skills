@@ -22,33 +22,52 @@ Choose `shader-art-coding` and your coding agent in the installer. Then ask:
 [Video-to-shader prompt](prompts/video-to-shader-prompt.md) ·
 [Releases](https://github.com/gokayfem/shader-skills/releases) · [Contributing](CONTRIBUTING.md)
 
-## Explore the shader studies
+## Shader gallery
 
-[![Four live shader studies in motion](gallery/studies-motion.webp)](gallery/studies.html)
+These 24 animated studies sample the [347 comparisons](#compare-the-shaders). Click a preview for its editable GLSL source. Use **Save GLSL** in the comparison viewer to export a standalone image pass with the library functions included.
+
+| | | |
+|---|---|---|
+| [![Patinated brass](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-patinated-brass.webp)](skills/shader-art-coding/showcases/examples/example-patinated-brass/after.glsl) | [![City at dusk](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-procedural-city.webp)](skills/shader-art-coding/showcases/examples/example-procedural-city/after.glsl) | [![Brocade betta](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-sdf-2d-poster.webp)](skills/shader-art-coding/showcases/examples/example-sdf-2d-poster/after.glsl) |
+| Patinated brass | City at dusk | Brocade betta |
+| [![Cloudline forest](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-cloudline-forest.webp)](skills/shader-art-coding/showcases/examples/example-cloudline-forest/after.glsl) | [![Comb jelly](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-comb-jelly.webp)](skills/shader-art-coding/showcases/examples/example-comb-jelly/after.glsl) | [![Morpho butterfly](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-morpho.webp)](skills/shader-art-coding/showcases/examples/example-morpho/after.glsl) |
+| Cloudline forest | Comb jelly | Morpho butterfly |
+| [![Amber honey](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-012-almostIdentity.webp)](skills/shader-art-coding/showcases/common/fn-012-almostIdentity/after.glsl) | [![Solar prominence](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-053-billowFbm.webp)](skills/shader-art-coding/showcases/noise/fn-053-billowFbm/after.glsl) | [![The Linden Express](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-071-truchetArcs.webp)](skills/shader-art-coding/showcases/pattern/fn-071-truchetArcs/after.glsl) |
+| Amber honey · `almostIdentity` | Solar prominence · `billowFbm` | The Linden Express · `truchetArcs` |
+| [![Sea arch](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-080-sdPlane.webp)](skills/shader-art-coding/showcases/sdf3d/fn-080-sdPlane/after.glsl) | [![Origami crane](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-108-sdTriangle.webp)](skills/shader-art-coding/showcases/sdf2d/fn-108-sdTriangle/after.glsl) | [![Zipper teeth](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-123-opUnion.webp)](skills/shader-art-coding/showcases/operators/fn-123-opUnion/after.glsl) |
+| Sea arch · `sdPlane` | Origami crane · `sdTriangle` | Zipper teeth · `opUnion` |
+| [![Poison dart frog](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-126-smin.webp)](skills/shader-art-coding/showcases/operators/fn-126-smin/after.glsl) | [![Nixie clock](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-139-domRepeatId.webp)](skills/shader-art-coding/showcases/domain/fn-139-domRepeatId/after.glsl) | [![Poppy](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-151-domPolarSector.webp)](skills/shader-art-coding/showcases/domain/fn-151-domPolarSector/after.glsl) |
+| Poison dart frog · `smin` | Nixie clock · `domRepeatId` | Poppy · `domPolarSector` |
+| [![Dew on silk](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-173-thinLensRay.webp)](skills/shader-art-coding/showcases/camera/fn-173-thinLensRay/after.glsl) | [![Fountain pen](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-187-specularGGX.webp)](skills/shader-art-coding/showcases/shading/fn-187-specularGGX/after.glsl) | [![First light on the brook](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-245-phaseIsotropic.webp)](skills/shader-art-coding/showcases/volume/fn-245-phaseIsotropic/after.glsl) |
+| Dew on silk · `thinLensRay` | Fountain pen · `specularGGX` | First light on the brook · `phaseIsotropic` |
+| [![Aurora](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-255-volumeBoxBounds.webp)](skills/shader-art-coding/showcases/volume/fn-255-volumeBoxBounds/after.glsl) | [![Junk under sail](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-273-atmosphereExtinction.webp)](skills/shader-art-coding/showcases/atmosphere/fn-273-atmosphereExtinction/after.glsl) | [![Lily of the valley](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/fn-289-temporalDepthValid.webp)](skills/shader-art-coding/showcases/temporal/fn-289-temporalDepthValid/after.glsl) |
+| Aurora · `volumeBoxBounds` | Junk under sail · `atmosphereExtinction` | Lily of the valley · `temporalDepthValid` |
+| [![Reaction diffusion](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/pass-reaction-diffusion.webp)](skills/shader-art-coding/showcases/multipass/pass-reaction-diffusion/after.glsl) | [![Kelp dive](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/world-dive.webp)](skills/shader-art-coding/showcases/world/world-dive/after.glsl) | [![Beckoning cat](https://github.com/gokayfem/shader-skills/releases/download/showcase-previews-v1/example-raymarch-sdf.webp)](skills/shader-art-coding/showcases/examples/example-raymarch-sdf/after.glsl) |
+| Reaction diffusion | Kelp dive | Beckoning cat |
+
+## Compare the shaders
+
+Build the [showcase gallery](skills/shader-art-coding/showcases/catalog.json) from the repository root.
+
+```bash
+python3 skills/shader-art-coding/scripts/build_showcases.py
+```
+
+Open `build/showcases.html` in a WebGL2 browser. Search by subject, module, or function signature. Pause or scrub the animation, switch versions at the same time, and use **Save GLSL** to export a bundled Shadertoy image pass. For `jfaStep2D`, also save Buffer A and bind it to channel 0 on both passes at 256 × 256 with nearest filtering and RGBA32F storage. The viewer runs offline and compiles only the selected shader.
+
+- **Functions** pair a minimal demonstration with a finished application of the same overload. The baseline was created for this comparison.
+- **Examples** compare existing single-pass templates with their redesigned versions.
+- **Multipass and world scenes** use portable adaptations for side-by-side study. Use the [native studies](gallery/native-showcases/README.md) to explore feedback buffers, simulation and camera controls.
+
+Run `python3 skills/shader-art-coding/scripts/build_showcases.py --check` with `glslangValidator` installed to compile both sides and their annotated variants. Use `python3 skills/shader-art-coding/scripts/glsl_tools.py examples shBasisL1` to locate a function in the editable sources.
+
+## Explore the shader studies
 
 Open [the self-contained shader viewer](gallery/studies.html) from a local checkout, or download the HTML using GitHub’s **Download raw file** button. It runs offline in a WebGL2 browser. Explore the single-pass shaders, multipass simulations, and the opt-in [2:1 balanced mesh terrain (`terrain-lod`)](gallery/studies.html?scene=terrain-lod) study (flat and cube-sphere orbit-to-ground). Pause a frame to compare diagnostic views. Select a fixed resolution for benchmarking or let the viewer target 30 or 60 fps. The live fps readout includes browser scheduling.
 
 Try [Volumetric Clouds](gallery/studies.html?scene=volumetric-clouds&paused=1&quality=2). Switch between **Interactive**, **Balanced** and **Still** at the same time and resolution. Reduce cloud cover to expose the ridges. Choose the opacity view to isolate the marching result. **Save GLSL** exports the selected view, quality and art controls for single-pass scenes. **Save PNG** captures the current frame.
 
-| [![Morpho wing study](gallery/morpho.png)](gallery/morpho.glsl) | [![Comb jelly under side light](gallery/comb-jelly.png)](gallery/comb-jelly.glsl) | [![Lensed accretion disk](gallery/lensed-disk.png)](gallery/lensed-disk.glsl) |
-|---|---|---|
-| **Morpho.** Change the optical period or watch the left and right wings flash as they tilt. | **Comb jelly.** Follow the light along eight rows of beating plates. Turn off the side light to isolate the transparent body. | **Accretion disk.** Lower the camera toward the disk and watch its far side arc over the shadow. Toggle light-path caching. |
-| [![Flow engraving](gallery/streamline-press.png)](gallery/streamline-press.glsl) | [![Reaction-diffusion print at step 400](gallery/reaction-diffusion.png)](gallery/reaction-diffusion) | [![Alpine valley](gallery/alpine-valley.png)](gallery/alpine-cache) |
-| **Streamline press.** Paper grain follows a vector field around a vermilion cylinder. Change its radius to move the stagnation points. | **Reaction–diffusion.** Drag to seed a two-channel feedback simulation. Change the feed and removal rates to grow a different pattern. | **Cached alpine valley.** Move the camera over a retained elevation texture. [Three-camera comparison](gallery/alpine-cache/benchmark.md) |
-| [![Seed-head Gaussian splats](gallery/seed-head-splats.png)](gallery/seed-head-splats.glsl) | [![Wind across meadow grass](gallery/meadow-wind.png)](gallery/meadow-wind.glsl) | [![Light through a curled leaf](gallery/curled-leaf.png)](gallery/curled-leaf.glsl) |
-| **Seed-head Gaussian splats.** Compare projected filaments with supersampled curves in split view. | **Meadow wind.** Inspect the transition from individual grass blades to distant cover. | **Curled leaf.** Move the lamp and compare direct light with transmitted and bounced light. |
-
 The [research studies guide](skills/shader-art-coding/references/research-studies.md) links the original papers, explains the approximations and gives a second shot to try for each technique.
-
-## Dive, landscape and lighting studies
-
-| [![Kelp passage](gallery/kelp-passage.png)](gallery/kelp-passage.glsl) | [![Sponge shelf](gallery/sponge-shelf.png)](gallery/sponge-shelf.glsl) | [![Wreck ribs](gallery/ribbed-wreck.png)](gallery/ribbed-wreck.glsl) |
-|---|---|---|
-| Kelp passage · current and sun shafts | Sponge shelf · cavities and fluorescence | Ribbed wreck · orbit and dive depth |
-| [![Coastal observatory](gallery/tide-observatory.png)](gallery/tide-observatory.glsl) | [![Layered forest](gallery/cloudline-forest.png)](gallery/cloudline-forest.glsl) | [![Pigment chamber](gallery/pigment-chamber.png)](gallery/pigment-chamber.glsl) |
-| Tide observatory · hour, clouds, moon phase | Cloudline forest · wind and projected detail | Pigment chamber · lamp position and wall bounce |
-
-Compare the chamber to its [80-patch feedback solver](gallery/room-radiosity) in the [offline viewer](gallery/studies.html). The [world rendering guide](skills/shader-art-coding/references/world-rendering.md) gives a diagnostic experiment for each scene.
 
 The full checkout also contains a [swimmable WebGPU dive](worlds/dive/index.html) and a Rust/WebGPU landscape renderer with a browser editor. Open the [worlds guide](worlds/README.md) for launch instructions and subsystem walkthroughs, or [browse all 541 source files and assets](worlds/catalog.md).
 
@@ -57,30 +76,6 @@ The full checkout also contains a [swimmable WebGPU dive](worlds/dive/index.html
 At 800 × 450 on an Apple M4, the procedural alpine valley went from **86.25 to 64.20 ms** per image pass. The new terrain bound skips work above the ridges. The revised clouds went from **16.80 to 11.55 ms** with the Balanced preset. The cloud lighting and background also changed. Each median covers 60 warm draws in Chrome and includes a one-pixel readback. [Method, p95 and reproduction commands](skills/shader-art-coding/references/frame-budgets.md#reproduce-the-gallery-resolution-experiment)
 
 The worlds show how those decisions look in a complete renderer. Trace half-resolution light shafts and distance-based kelp geometry in the dive, or follow cluster rejection and coarse-first streaming in the landscape. [Rendering techniques](skills/shader-art-coding/references/frame-budgets.md) · [Frame pacing at six dive viewpoints](worlds/README.md#desktop-dive-timing)
-
-## Shader gallery
-
-| | | |
-|---|---|---|
-| [![Studio still life](gallery/raymarch-sdf.png)](gallery/raymarch-sdf.glsl) | [![Eroded mountains](gallery/terrain.png)](gallery/terrain.glsl) | [![Cumulus clouds](gallery/volumetric-clouds.png)](gallery/volumetric-clouds.glsl) |
-| SDF still life: smooth blends with blended materials, PBR, soft shadows, AO, AgX | Eroded terrain under a physically based sky with aerial perspective | Golden-hour cumulus with filtered 3D noise, self-shadowing and three quality presets |
-| [![Dusk poster](gallery/sdf-2d-poster.png)](gallery/sdf-2d-poster.glsl) | [![Pattern swatches](gallery/pattern-swatches.png)](gallery/pattern-swatches.glsl) | [![Open ocean](gallery/ocean.png)](gallery/ocean.glsl) |
-| 2D distance-field poster: Oklab gradients, polar leaves, Bézier trunks | Texture-free materials: warped marble, Voronoi cracks, hex tiles, Truchet, filtered checker | Ocean: dispersive waves with analytic curvature foam, Fresnel sky, glitter path widening with distance |
-
-[![Engraved brass with stochastic grain and recessed patina](gallery/patinated-brass.png)](gallery/patinated-brass.glsl)
-
-[Inspect the grain, normals, and layer masks in the material study](skills/shader-art-coding/references/material-sampling.md).
-
-[![Backlit agate with quartz facets and iron-rich growth bands](gallery/banded-agate.png)](gallery/banded-agate.glsl)
-
-The agate shader combines filtered mineral bands with a faceted quartz pocket. Adjust `BAND_COUNT` to change the
-spacing and `BACKLIGHT` to bring out the translucent center. The Voronoi crystal calculation runs inside the pocket.
-
-[![Woodland edge habitat study](gallery/woodland-edge.png)](gallery/woodland-edge.glsl)
-
-Open **Woodland Edge** in the offline viewer to widen the wet bank or clear trees and inspect the understory response. [Habitat study](skills/shader-art-coding/references/vegetation-habitats.md)
-
-Each image links to its paste-ready shader. The sources are in [`skills/shader-art-coding/templates/`](skills/shader-art-coding/templates/).
 
 ## Why
 
@@ -221,22 +216,13 @@ same cellular family here; fBm and domain warping compose base fields. Simplex p
 and target hardware. The guide distinguishes smooth value noise from blocky hashes and designed river masks from
 hydrological simulation.
 
-| [![Ten noise studies](gallery/noise-progression.png)](gallery/noise-progression.glsl) | [![Hybrid terrain and river relief map](gallery/noise-terrain-map.png)](gallery/noise-terrain-map.glsl) |
-|---|---|
-| Top: gradient, Voronoi borders, simplex, fBm, marble warp. Bottom: smooth value, F2−F1 cellular, ridged, billow, hybrid. | Putting it together: warped hills, ridged mountains, cellular breakup, slope-based materials and a designed river channel. |
-
-Click a preview for the standalone Shadertoy shader. Editable sources:
-[`noise-progression.glsl`](skills/shader-art-coding/templates/noise-progression.glsl) and
+Explore the editable noise studies in [`noise-progression.glsl`](skills/shader-art-coding/templates/noise-progression.glsl) and
 [`noise-terrain-map.glsl`](skills/shader-art-coding/templates/noise-terrain-map.glsl).
 
 ## Procedural buildings, terrain and water
 
 Three complete, texture-free starting points cover construction, landscape and shallow-water optics. Each has
 art controls, inspectable debug modes, a standalone Shadertoy bundle and a rendered preview.
-
-| [![Procedural city](gallery/procedural-city.png)](gallery/procedural-city.glsl) | [![Alpine valley](gallery/alpine-valley.png)](gallery/alpine-valley.glsl) | [![Refractive coastal water](gallery/coastal-water.png)](gallery/coastal-water.glsl) |
-|---|---|---|
-| Parcel-based masses, podiums/setbacks, varied roofs, filtered occupied windows, AO, shadows and height fog. | Designed valley, eroded/ridged terrain, snow by slope/altitude, rock strata, grass and atmospheric depth. | Analytic waves, refracted seabed, reflected land, exact Fresnel, RGB depth absorption, shore foam and three quality presets. |
 
 - **[Procedural buildings](skills/shader-art-coding/references/procedural-buildings.md):** massing hierarchy,
   deterministic parcels, neighbor-safe repetition, facade filtering, geometry versus material detail, and mesh/engine integration.
