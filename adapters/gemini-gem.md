@@ -5,3 +5,5 @@
 3. Instruct the assistant to open the selected example, reuse library functions with their dependencies, and describe which checks it could actually perform. For work on the full WebGPU worlds, supply the relevant source from the checkout using `worlds/README.md` and `worlds/catalog.md` to locate it.
 
 For Gemini CLI, install the skill directly (see the repository README); the CLI reads `SKILL.md` folders.
+
+For a revision, attach the source and use the [visual review](../prompts/visual-review.md) or [optimization prompt](../prompts/optimize-shader.md). For performance work, include the target device and a repeatable slow view. Keep timing claims limited to the hardware actually tested.

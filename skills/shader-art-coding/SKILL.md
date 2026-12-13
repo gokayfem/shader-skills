@@ -34,12 +34,13 @@ including existing uniforms and texture bindings, unless a port requires changin
 2. **Find the working code.** Run `python3 scripts/glsl_tools.py search <words>` and
    `python3 scripts/glsl_tools.py examples <exactName>` from this skill's directory. Read the closest
    implementation and its actual debug branches. Call the library helpers by name.
-3. **Render early.** Establish aspect ratio, silhouette and lighting first. Inspect a diagnostic for the
-   changed feature, then check the final image at the target resolution. Compare multiple frames for motion,
-   including resets and camera cuts for history effects.
-4. **Measure changes.** For performance work, fix camera, time, resolution and quality. Warm up each version,
-   compare median and p95 frame time, and check the same views for lost detail or shimmer. Identify the GPU,
-   pass and timing method. Report any check you could not run.
+3. **Review the image.** Save the initial view and inspect the largest visible error. Test shape, contact and
+   motion before adding detail. Change its cause, render the same view and challenge the fix with a second
+   angle or time. Watch moving edges, reversals and resets. See the [visual review](references/shader-workflow.md#5-refinement-strategy).
+4. **Measure changes.** For optimization, isolate the costly pass and compare the complete workload at fixed
+   size, quality, inputs and camera path. Separate startup from warm runs. Report the renderer, timing source,
+   sample count, median and p95 milliseconds. Compare matched crops and motion. Label unmeasured expectations.
+   Use the [benchmark procedure](references/frame-budgets.md#compare-two-versions-of-a-shader).
 
 For a focused comparison, look up a function signature in [the showcase catalog](showcases/catalog.json).
 Each entry has a baseline and an applied example. Function baselines are new demonstrations. The multipass

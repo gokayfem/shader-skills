@@ -22,13 +22,15 @@ Inspect a result that could reveal the relevant failure. Use flat colors for fra
 
 For a mixed shot, walk one representative pixel through the passes. Identify the camera ray or drawing coordinates, the winning surface or layer, the local material lookup and any intervening medium. For a persistent effect, walk one texel through initialization, one update and display. Check channel format, sampling and reset after a resize. For a generated world, trace one object from placement through visibility and shading. Use that trace to select a diagnostic view.
 
-For reference matching, compare the same crop and timestamp at the intended resolution. Identify the first discrepancy in silhouette, relative placement, motion, material or illumination and inspect the corresponding intermediate result. When the target is speed, compare the same camera and quality before and after, record frame time and identify the measurement device.
+For reference matching, compare the same crop and timestamp. Fix the largest error in silhouette, contact, timing or lighting, then replay the action and check another view. Anchor surface variation to material coordinates and filter distant detail.
+
+For optimization, reproduce the slow view, isolate one cost and restore the full workload. Lock size, quality, seed and camera path. Warm both versions and report renderer, timing method, sample count, median and p95 milliseconds. Check moving edges and matched crops. Separate cold starts, lower-quality options and unverified estimates from measured gains.
 
 ## Conventions
 
 - `vec2 uv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;` (one pixel = `2.0 / iResolution.y`).
 - Scene function `vec2 map(vec3 p)` returns `vec2(distance, materialId)`.
-- `#define DEBUG_MODE 0`: 0 final, 1 distance field, 2 normals, 3 ids, 4 step count, 5 masks, 6 lighting terms.
+- Follow existing debug branches. For new shaders use `#define DEBUG_MODE 0` with 0 final, 1 distance field, 2 normals, 3 ids, 4 step count, 5 masks, 6 lighting terms.
 - Light in linear color; decode picked sRGB colors. Finish with exposure, a tonemap per AA sample (AgX, or Khronos
   PBR Neutral for palette-faithful 2D), averaging, the exact piecewise sRGB encode once, then a +-1 LSB dither.
 - Normals from 4 tetrahedral samples with epsilon proportional to distance; soft shadows with the

@@ -19,7 +19,7 @@ Choose `shader-art-coding` and your coding agent in the installer. Then ask:
 
 [Install options](#install) · [Shader gallery](#shader-gallery) · [Usage](#use) ·
 [GLSL library](skills/shader-art-coding/references/library-index.md) ·
-[Video-to-shader prompt](prompts/video-to-shader-prompt.md) ·
+[Prompt library](#prompt-library) ·
 [Releases](https://github.com/gokayfem/shader-skills/releases) · [Contributing](CONTRIBUTING.md)
 
 ## Shader gallery
@@ -142,7 +142,20 @@ cd shader-skills
 
 The skill looks for ready-to-use shaders in [GLSL Studies](https://github.com/gokayfem/glsl-studies) first. Browse the previews by subject and open one to read its shader. The [bundled example guide](skills/shader-art-coding/references/example-selection.md) covers local templates and visual checks.
 
-Copy the [general shader task prompt](prompts/shader-task.md) for creation, repair, explanation or optimization. For shot-by-shot recreation, use the [reference video prompt](prompts/video-to-shader-prompt.md).
+### Prompt library
+
+Choose the prompt that matches the problem. Paste its block with your source or reference and replace the first line. The video prompt has a short form at the top.
+
+| Goal | Example request |
+|---|---|
+| [Create, repair or explain](prompts/shader-task.md) | Build a brass escapement. Show how the pallet releases one tooth at a time. |
+| [Improve visual quality](prompts/visual-review.md) | The lily looks pasted onto the pond. Check stem contact, depth and reflections as the camera moves. |
+| [Optimize performance](prompts/optimize-shader.md) | Reduce the cost of my cloud pass at 1080p. Preserve the silver lining and measure a turn toward the sun. |
+| [Recreate a video](prompts/video-to-shader-prompt.md) | Match the pour, first contact and settling in this clip as a single Shadertoy pass. |
+
+If the scene needs both polish and speed, save a reference render after the visual review. Use that same shot and motion when you measure the optimized version.
+
+### Try a template
 
 Ask naturally: *"Make a Shadertoy shader of a glass jellyfish drifting through god rays"*, or *"why does my
 raymarcher have holes?"* The skill routes the request, then the agent finds blocks, writes the shader, bundles it
@@ -165,8 +178,7 @@ Open `/tmp/shader-preview.html` locally. Replace the template path with your own
 The command-line tools need Python 3 and use only its standard library. Generated shaders target
 **Shadertoy / WebGL2 / GLSL ES 3.00**; HLSL and Unity ShaderLab are outside this skill's scope.
 
-For an existing video reference, start with the [video-to-shader prompt](prompts/video-to-shader-prompt.md),
-which guides scene analysis, procedural reconstruction and visual comparison against the clip.
+The [frame budget guide](skills/shader-art-coding/references/frame-budgets.md) includes a runnable resolution experiment and examples of timing, culling and cache invalidation.
 
 ## What's in the library
 

@@ -2,6 +2,36 @@
 
 A 60 Hz display has 16.67 ms between refreshes. A 30 Hz target has 33.33 ms. Measure a repeatable camera path through the richest area, then turn toward it from a cold start. Separate time spent generating or streaming the world from the cost of drawing it once resident. Record median and p95 frame intervals, per-pass GPU time where available, actual output size, and quality settings. A single stationary FPS reading hides both camera-dependent cost and hitches.
 
+## Contents
+
+- [Compare two versions of a shader](#compare-two-versions-of-a-shader)
+- [Choose the first experiment](#choose-the-first-experiment)
+- [Underwater scene](#underwater-scene)
+- [Landscape renderer](#landscape-renderer)
+- [Reproduce the gallery resolution experiment](#reproduce-the-gallery-resolution-experiment)
+
+## Compare two versions of a shader
+
+1. Pick a typical view, a slow view and a detail at risk. Save resolution, camera, time, inputs, seed and
+   quality. For feedback, replay the same steps from reset. Disable adaptive scaling during isolation.
+2. Name the quantity being timed. GPU timestamps measure work between queries. A CPU timer around command
+   submission measures host work. A forced readback adds synchronization. Keep these results in separate
+   columns and exclude image capture from the timing loop.
+3. Warm both versions. Repeat blocks in original, candidate, candidate, original order. Report sample counts,
+   run-to-run spread, median and p95 in milliseconds for each view. Discard invalid GPU queries. If results
+   overlap heavily, repeat the experiment or mark it inconclusive.
+4. Check aligned crops and moving edges at the original settings. Retest normal adaptive behavior and
+   startup separately. Report a quality tradeoff as a separate option.
+
+Record one row per view and timing method. Use the same units for both versions.
+
+| View and method | Samples per version | Original median / p95 (ms) | Candidate median / p95 (ms) | Visible difference | Decision |
+|---|---:|---:|---:|---|---|
+| _Camera, time and scope_ | _Count_ | _Measured_ | _Measured_ | _Worst crop or motion_ | _Keep, revert or retest_ |
+
+For a positive baseline, frame time saved is `100 × (original − candidate) / original` percent.
+A pass dropping from 8 ms to 6 ms saves 25% of that pass. Measure the complete frame to establish its impact.
+
 ## Choose the first experiment
 
 | Symptom | Change one thing | Interpret the result |

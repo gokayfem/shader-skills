@@ -10,10 +10,11 @@ Fill these in before sending (leave a line blank to let the agent measure it fro
 - **Output name:** `<name>` (files become `<name>.glsl` and `<name>.out.glsl`)
 - **Must keep:** `<the beats or objects you care about most, or blank>`
 - **Allowed to skip:** `<anything you already know you do not want, or blank>`
-- **Target machine for fps:** `<e.g. Apple M1, 1280×720>`
+- **Playback target** — device, drawing buffer size and optional frame budget
+- **Review mode** — continue through implementation by default, or request a pause after the breakdown
+- **Timing** — specify any required sync points, loop duration or delivery frame rate
 
-The video is the spec. Nothing in this document describes its content; you derive all of it from the frames
-(section 1) and get the breakdown approved before building.
+Use the clip as the visual specification. Distinguish observed motion from inferred geometry. If the source cannot be read, identify the missing input before claiming a match.
 
 During the reference breakdown, look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Search its README for each distinct visible effect and open the shader linked from the closest preview. Record the source link, which part fits the single-pass `mainImage` and which frame or motion will test the adaptation. Use the skill’s [example guide](../skills/shader-art-coding/references/example-selection.md) for bundled alternatives and visual checks. Include the environment, materials, illumination, camera and transitions where they matter to the shot.
 
@@ -21,26 +22,17 @@ For helpers bundled with the skill, use targeted search. From the skill director
 
 ## 0. Quality bar (read first; overrides anything below that conflicts)
 
-This is a showcase piece. **Visual and motion quality outrank performance.** Report fps, but do not trade detail or
-smoothness for speed without asking. Nothing is simplified without approval (section 9).
+Preserve the requested look and motion. Treat an explicit frame budget as a constraint. If a faithful version misses it, keep that version available, measure the shortfall and explain the least visible compromise. Follow section 9 for changes to the brief.
 
 Apply the checks to what appears in the clip. Identify the relevant rows once during the breakdown. For a locked-off mineral study, for example, track the band contours, highlight motion and exposure. For a swimming animal, track the body silhouette, stroke phase, parallax and attenuation. A failed applicable check stays visible in the review until corrected.
 
 - **Motion** (apply continuity within continuous action and preserve observed cuts, impacts and locked cameras)
-  - During continuous action, check pose, speed and camera for unintended jumps. Prove it with 10-frame strips at 1/60 s spacing around each
-    one: every change of gait or state (walk, run, stop, hop takeoff and landing, fall, turn), every camera move,
-    and the loop seam.
-  - Planted feet (or any contact: wheels, paws, hands) never slide. Prove it with a close-up strip of one full gait
-    cycle per gait.
-  - Gait phase is integrated (phase = ∫ speed / stride dt, computed analytically), so changing speed never jumps the
-    phase.
-  - For smooth gait changes, ease the weights for walk, run, stand and jump over the observed transition interval.
-  - Secondary motion (hair, ears, cloth, tails, antennae, foliage) is spring-damped: it lags, overshoots and settles.
-    It is analytic (damped responses to the body's acceleration events), since a single pass has no state.
-  - Jumps and thrown objects are ballistic under one gravity consistent with the scene's scale: anticipation squash,
-    stretch on the rise, squash on contact, a settle afterwards. Bouncing objects lose height (restitution below 1),
-    and their spin matches the distance they roll.
-  - For a continuously tracking camera with a damped response, evaluate the follow analytically and check for jitter at speed changes.
+  - Inspect adjacent source frames around changes in speed, direction, contact and occlusion. Match their timestamps in the render. For loops, play the end into the start twice and check position, velocity, lighting and procedural phase.
+  - During planted contact, track the anchor relative to the surface. For gait changes integrate cadence over time to preserve phase. Keep intentional skids and pauses.
+  - Match observed lag and settling in hair, cloth or foliage. In a single pass, evaluate a damped response from known event times where appropriate.
+  - For free flight, fit a trajectory to takeoff, apex and landing. Check height loss on successive bounces and match spin to travel during rolling contact.
+  - Use camera damping only when it appears in the footage. Check a stationary landmark to isolate camera drift.
+
 - **Detail**
   - At 1280×720, anything covering more than 10 % of the frame shows three levels: silhouette, secondary forms
     (folds, seams, ledges, lobes, clumps), and surface detail.
@@ -53,21 +45,15 @@ Apply the checks to what appears in the clip. Identify the relevant rows once du
     spread (section 3). Report the numbers.
   - Every timeline row (section 1) has a side-by-side at the same time, with the remaining differences written down.
 
-**Process.** Work in milestones (section 7). After each milestone, critique your own renders against the reference,
-fix the 5 biggest differences and re-render, at least 3 passes. Show the strips, close-ups and side-by-sides before
-moving on. Judge motion as frame sequences; stills hide motion bugs. Do not stop or summarize while a check fails,
-and do not invent content the video does not show.
+**Review each milestone.** Match a frame used for tuning and a second frame between samples. Identify the most visible mismatch, change its cause and repeat both views. Keep a short record of what improved and what regressed. Watch motion at normal speed as well as frame by frame. Finish when the applicable checks hold or report a specific unresolved limit with evidence.
 
----
+## 1. Reference breakdown
 
-## 1. Reference breakdown (do this first, then stop for approval)
-
-Extract frames before writing any shader code. Draw the video into a canvas at exact times; upscaling first helps
-inspection. Then write `REFERENCE.md` with the items below and show it for approval.
+Use the original presentation timestamps, especially for variable frame rate footage. Save frames around cuts, contact and motion extremes. Use native pixels for measurements and enlarged crops for inspection. Write the following in `REFERENCE.md`. Pause here only if the user requested a review.
 
 1. **Clip facts:** duration, resolution and aspect, cuts or one continuous shot, whether it loops.
 2. **Shot timeline.** Sample every 0.5 s (finer around fast action). For each row: time, beat name, what the frame
-   shows, and where the subject is (on what, doing what). Beats must later land within ±0.25 s.
+   shows, and where the subject is (on what, doing what). Record exact frame times for impacts and cuts. Use the requested sync tolerance or aim within one source frame for these events.
 3. **Object inventory.** For every object that is ever larger than about 2 % of the frame: its parts, shape language,
    size relative to a known reference (the main character's height is usually the best ruler), position relative to
    other objects, and the frames where it is best seen. Measure sizes and positions from several frames, and check
@@ -97,17 +83,11 @@ Use rows matching the footage. Record uncertain causes as hypotheses. A single p
 
 ## 2. Goal and priorities
 
-- **Goal:** a real-time interpretation that reads as the same shot: the same beats at the same times, the same
-  composition and camera moves, the same palette and light, believable motion.
-- **Not the goal:** a pixel match. Offline-rendered references have millions of blades and leaves. Match the richness
-  with clumped geometry near the camera and detailed shading farther away, not by dropping detail.
-- **When you must trade off:** (1) smooth, physical subject and camera motion, (2) composition and timing,
-  (3) object detail, (4) light and palette, (5) particles and atmosphere effects. Performance comes after all of
-  these.
+The shot should read clearly in motion. Preserve requested features, the sequence of actions, framing, camera movement and light direction. Judge dense detail by its coverage, parallax and behavior at the delivery size. A distant forest can use clustered forms if they survive a moving comparison. A foreground branch crossing the subject needs accurate occlusion.
 
-## 3. Comparison tooling (build it before the first milestone)
+## 3. Comparison tools
 
-Keep it in a scratch folder (not in the deliverable). It costs an hour and saves days.
+Reuse available tools. Build only missing diagnostics needed by the shot in a scratch folder.
 
 - **Frame viewer:** renders the bundle at chosen times, a crop or zoom of them, and a live mode with an fps readout.
 - **Side-by-side:** the reference frame and the render at the same time, full frame or the same crop.
@@ -124,27 +104,21 @@ Keep it in a scratch folder (not in the deliverable). It costs an hour and saves
 **Test the comparison before trusting it.** Mean colour per region can match while the picture is wrong: a flat grey
 frame with the measured patch colours painted on passes a colour-only check.
 
-- **Score renders that must fail.** Before milestone 2, run the comparison on a flat frame painted with the measured
-  colours, a single frozen reference frame, and the reference frames shuffled in time. Any check that passes one of
-  them is not measuring what it claims.
-- **Add a layout signal.** Classify a coarse grid of cells (water, rock, foliage, …) by colour and report the share of
-  cells that match the reference at each timeline row. Measure it on the reference itself first (two different
-  shots; the same shot 1 s apart) so the number has a scale.
-- **Optional: a fresh reviewer.** When your tool can start a subagent, have one with no access to the conversation
-  or the source judge the side-by-sides against the section 0 checklist.
+- Test a layout check by shifting the subject while preserving its colors. Test a timing check by offsetting a moving sequence by several frames. A static shot needs no motion test.
+- Track subject bounds and key landmarks in normalized screen coordinates. Compare occlusion order and contact timing. Separate errors in the camera from errors in the model by tracking a stationary background feature.
+- Compare a full frame, a matched crop and a short synchronized loop. Keep the same display transform and exposure. Record the timestamp of the largest remaining mismatch.
 
 ## 4. Scene construction
 
 - **Model.** Choose from the measured shot. For sculpted solids, start with `templates/raymarch-sdf.glsl` and its distance/material contract. For a graphic animation, separate the 2D masks and composite in layer order. For a landscape, follow a heightfield example and add solid or volume intersections as required. For a cloud shot, trace the density interval. State which intersections, fields or layers determine each major occlusion. Keep the final implementation single-pass.
 - **Scale:** the main subject's height is 1 unit unless the breakdown says otherwise. Place everything from the
   measured relative positions, then tune against the side-by-sides.
-- **Bounds and LOD:** a bounding volume around every object group; evaluate detailed SDFs only inside it, and blend
-  the bound into the detail near its margin so the field stays continuous (soft shadows read the bound). Reduce noise
-  octaves with distance. Cull distant set pieces per ray with `iSphere` or `iBox`.
+- **Bounds and LOD.** Enclose every animated pose, displacement and blend margin. Skip a group only when a conservative bound proves it cannot affect the query. Compare with culling disabled at the pose extremes, including shadows. Filter distant detail using the projected footprint.
+
 - **Vegetation and ground cover:** near the camera, real clumps (a traced shell over the ground, for example);
   farther out, shading with patches and streaks. Flowers, bushes and trees are built from their parts (section 0).
-- **Static data:** precompute anything constant per frame or per object (heights props stand on, rotations, hashes)
-  as `const` arrays, regenerated by a debug mode, never recomputed per marching step.
+- **Static data.** Hoist ray-invariant work out of the march. Bake values only when their inputs are fixed. Recheck placement after changing terrain or animation controls.
+
 - Assemble from the library by name (`python3 scripts/glsl_tools.py search <words>`). Never paste or re-derive
   library code, and respect the skill's hard rules (no sine hashes, float literals, NaN guards, no `dFdx` in loops).
 
@@ -163,16 +137,15 @@ frame with the measured patch colours painted on passes a colour-only check.
 
 - **Camera:** take framing, holds, cuts and motion from the camera log. Use a damped follow for tracked shots that show that behavior. Check framing numerically: subject height in frame and horizon line
   against the reference at every timeline row.
-- **Light:** key direction and color from the breakdown, sky and bounce fill, soft shadows that never go black, AO.
+- **Light:** key direction and color from the breakdown, sky and bounce fill, shadow softness and ambient occlusion where visible.
 - **Sky, clouds, haze, god rays, particles:** as the breakdown shows. Cheap 2D or analytic versions are fine where
   the reference treats them as background (section 9).
 - **Pipeline:** linear lighting, exposure, a tonemapper chosen by comparing measured saturation with the reference,
-  `linearToSrgb`, vignette if the reference has one, and `ditherTPDF`. For looping footage, the loop seam is clean (fade or matched end
-  state).
+  `linearToSrgb`, vignette if the reference has one, and `ditherTPDF`. Match the loop boundary directly. Use a fade only when the reference includes one.
 
 ## 7. Milestones
 
-1. **Breakdown and tooling** (sections 1 and 3). Stop for approval.
+1. **Breakdown and tooling** (sections 1 and 3). Verify that the comparison detects a known error.
 2. **Blockout and timeline:** stand-in shapes for everything, the subject moving through every beat, the camera
    following. Check every timeline row with `FREEZE_TIME` against the reference.
 3. **Motion:** final gait, states, secondary motion, jumps and prop interactions. Prove smoothness with strips and the
@@ -181,12 +154,9 @@ frame with the measured patch colours painted on passes a colour-only check.
 5. **Environment detail:** every object built from its parts, matched by side-by-side and measured color.
 6. **Light, color and atmosphere:** matched by sampled pixels.
 7. **Reference pass:** walk every timeline row and every object again, and fix the biggest remaining differences.
-8. **Performance pass:** keep the look. First exact changes (precomputation, tighter culling, skipping detail that
-   cannot win a min or smax), verified by the diff tool to change nothing; then near-exact ones with their measured
-   difference reported. Report per-beat times before and after.
+8. **Performance pass.** Replay a typical beat and the most expensive beat with the same timestamps, size and quality. Warm both versions. Isolate one cost, restore the complete render and check matched frames and moving edges after each change. Report median and p95 milliseconds, sample counts, renderer and timing source. See the [optimization prompt](optimize-shader.md) for the full procedure.
 
-At every milestone, render the timeline times next to the reference, plus the strips and close-ups from section 0;
-then critique, fix and re-render, at least 3 passes, before moving on.
+Use the applicable checks from section 0 throughout. Recheck earlier beats after changing shared geometry, light or timing.
 
 ## 8. Controls and deliverables
 
@@ -198,13 +168,8 @@ then critique, fix and re-render, at least 3 passes, before moving on.
     `python3 scripts/glsl_tools.py bundle <name>.glsl -o <name>.out.glsl`;
   - `python3 scripts/glsl_tools.py check <name>.out.glsl --standalone` passing, saying whether glslangValidator ran;
   - `REFERENCE.md` (section 1) and a README with a tuning guide, the simplifications and why, the section 0
-    checklist marked pass or fail with its evidence, measured color matches, and fps per beat.
+    checklist marked passed, failed or untested with evidence, matched crops and per-beat timings when available.
 
 ## 9. Simplifications
 
-Allowed without asking: no depth of field, no motion blur; background clouds and birds as 2D layers; faces left
-unmodelled when the reference never shows them.
-
-Everything else needs approval first. That includes shading-only ground cover, decal-only props, fewer or simpler
-background objects, dropping shadows or detail for speed, and any change to the timeline or camera that departs from
-the reference.
+Use the allowed omissions in the brief. Choose implementation details freely when they preserve the visible result and host limits. Keep features that define the shot, including focus, shadows or background action when they carry the story. Document approximations with the frame where they are most visible. If a required feature needs a different host or an additional pass, explain the conflict and ask before changing the requested deliverable.

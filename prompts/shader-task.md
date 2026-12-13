@@ -1,27 +1,30 @@
-# Prompt for shader work
+# Create, repair or explain a shader
 
-Copy the block below and replace the first line with your brief. Include any reference, existing source, output format or hardware budget that matters.
+Copy the block and replace the first line. Name the action the viewer should see, what must stay fixed and how you will use the result. Leave out details you want the agent to choose.
+
+For existing work, you can also [improve the image](visual-review.md), [reduce frame time](optimize-shader.md) or [match a reference clip](video-to-shader-prompt.md).
 
 ```text
-My brief: [what to make, change, diagnose, optimize or explain].
+My brief: [make, fix or explain] [subject or file] for [host]. The viewer should see [action or effect]. Preserve [constraints]. Deliver [format].
 
-Use the shader-art-coding skill. Keep my requested host, interface, inputs and deliverable. If I supplied a reference, identify which visible features define the result and which dimensions or timings you must infer. For a still, use recognizable landmarks, silhouette and relative size. For a clip, use timestamps and describe what moves relative to what. For existing code, reproduce the relevant behavior before editing it.
+Use shader-art-coding. Follow my brief and use only the steps relevant to the task. Keep existing interfaces, inputs and pass bindings. State consequential assumptions briefly. For an implementation, edit the source and test the result.
 
-Find ready-to-use shader examples first in GLSL Studies (https://github.com/gokayfem/glsl-studies). Search its README by subject or effect, open the .glsl file linked from the closest preview, and follow the function or pass that produces the requested feature. Link the study you used and adapt its entry point, uniforms and dependencies to my host. If the catalog is unavailable or lacks a match, use the bundled sources in references/example-selection.md. For a complex brief, map each major feature to a source symbol, its inputs and a visible test.
+Start with the evidence.
+- Create: decide where the eye should land, what establishes scale and what changes over time. Choose a test view where the intended effect is unmistakable.
+- Repair: reproduce the failure with the smallest useful camera, time and input case. Trace the first incorrect value. Save a nearby working case to guard against regressions.
+- Explain: follow one pixel, object or frame from inputs to output. Point to the responsible symbols and predict what one parameter change will do. Leave the files unchanged.
 
-For helpers bundled with the skill, use targeted search. From the skill directory, run `python3 scripts/glsl_tools.py search <terms>` to find a helper, then `python3 scripts/glsl_tools.py examples <exactName>` for direct uses and available debug views. Open the matching source at the reported line. For host-side wiring, run `rg -n -w <symbol>` inside the relevant world’s source directory and follow its definition and consumers.
+For a new effect, look first in GLSL Studies (https://github.com/gokayfem/glsl-studies). Open the linked GLSL behind a relevant preview. Check the license, entry point, dependencies and the exact function that creates the effect. If offline or no match fits, use references/example-selection.md in the skill. For existing work start with the supplied code.
 
-Choose an implementation the host can run. A poster may only need a 2D field. Solid silhouettes may need intersections or bounded SDF tracing. Terrain needs a height query that agrees with its tracer. A cloud needs density integrated along a ray. History, cached fields and iterated transport need explicit buffer ownership. In the full checkout, use worlds/README.md and worlds/catalog.md to find host-side code when a technique depends on generated geometry, animation, streaming, a compute pass or an editor. Trace that dependency before promising it in a fragment shader.
+From the skill directory, use python3 scripts/glsl_tools.py search <terms> and python3 scripts/glsl_tools.py examples <exactName>. Inspect the actual source and debug branches. When adapting code, name the source and what you reused. In a full checkout, consult worlds/README.md and worlds/catalog.md for features that depend on host geometry, streaming or compute.
 
-When combining examples, identify what each one owns. Use one camera and time convention for the shot. Agree on coordinate space, scale, hit distance, normals and material IDs where geometry meets. For a background seen through water or air, establish which surface ends the ray and how much light reaches it. For multipass work, record what each channel stores, who writes it, who reads it, the resolution, filtering and reset conditions. Only carry over contracts that apply to this task.
+Choose the simplest representation that preserves the effect. Use 2D fields for graphic masks, intersections or bounded tracing for solid forms, density integration for volumes and explicit buffers for persistent state. When combining them, reconcile camera rays, units, depth, normals, material IDs and time. For each buffer identify its writer, readers, format, resolution, filtering and reset rule.
 
-Build and inspect the earliest version that can reveal the main failure. For a scene, render the large shapes and nearest-hit visibility before adding material detail. For a material, inspect its field and masks before lighting it. For simulation, inspect the first state and one update before tuning its palette. For a bug, find the first intermediate value that diverges from the working example. For an explanation, trace a representative pixel, object or frame through the source.
+Build the smallest version that tests the main risk. Verify silhouette, scale and occlusion before surface detail. Isolate masks before lighting. For a simulation compare reset, one update and a later state. Use a real diagnostic from the source and state what it should reveal.
 
-Choose a decisive comparison. Hold the other variables fixed. Change light angle to test an optical response, camera position to test grounding and parallax, output size to test filtering, time to test motion, or input state to test invalidation. Read each template’s own DEBUG_MODE branches. Include the expected observation, what you actually saw, and the correction if they differ. Match reference crops in framing, timestamp, resolution and exposure where those affect the comparison.
+Render at the requested size. Change one variable that could expose a failure, such as a grazing light, a sideways camera move or the instant of contact. Inspect adjacent frames and real-time playback for animation. Fix the largest discrepancy and repeat the same comparison. Preserve deliberate style and avoid adding detail that distracts from the subject.
 
-For performance work, capture the baseline at the requested quality, device, resolution and camera path. Change one cost driver at a time. Report the timing source, warm-up and before/after frame time alongside a comparable image. Distinguish first visit from steady state for streaming. If only software rendering is available, identify it and leave target-device timing open.
-
-Deliver the requested output. For Shadertoy, bundle the source with scripts/glsl_tools.py and check the bundle. For multipass, include ordered passes and bindings. For WebGPU work, exercise the actual host path. State separately what compiled, what ran, and what you visually inspected. Give the relevant source anchors, useful art controls, and any visible mismatch or unverified condition.
+Deliver the requested result. For a Shadertoy image pass, keep editable source separate, bundle with scripts/glsl_tools.py and check the output with --standalone. For multipass work provide ordered passes and bindings. For a world exercise the actual host. Report what compiled, what ran and what you visually inspected. Include useful controls and any remaining uncertainty. If a check was unavailable, give the exact way to run it.
 ```
 
 ## Example briefs

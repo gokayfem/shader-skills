@@ -78,7 +78,18 @@ Refine from global to local:
 - One noise layer before many octaves.
 - Performance after the visual target is clear.
 
-Avoid adding noise to hide weak structure. Noise should express a material or natural process.
+Save a baseline at the intended display size. Make one prediction before changing a shared function.
+If a spring end vanishes on compression, a view of the bounding volume should show whether the end leaves
+the traced interval. If the end remains inside, inspect the distance estimate and nearest hit. A brighter
+highlight cannot recover missing geometry.
+
+For surface detail, choose a cause, a coordinate system and a scale. Machining marks follow the tool path.
+Weathering collects where water runs or settles. Inspect a moving crop for texture sliding and a distant
+view for shimmer. Remove detail that weakens the silhouette or obscures the main action.
+
+Repeat the same view after the fix, then choose a view you did not tune against. Keep a matched pair and
+the timestamp of any remaining failure. When speed matters, use the accepted result as the baseline for
+the [performance comparison](frame-budgets.md#compare-two-versions-of-a-shader).
 
 ## 6. Review Checklist
 
