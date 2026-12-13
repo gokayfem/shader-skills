@@ -22,6 +22,22 @@ Choose `shader-art-coding` and your coding agent in the installer. Then ask:
 [Video-to-shader prompt](prompts/video-to-shader-prompt.md) ·
 [Releases](https://github.com/gokayfem/shader-skills/releases) · [Contributing](CONTRIBUTING.md)
 
+## Compare the shaders
+
+Build the [showcase gallery](skills/shader-art-coding/showcases/catalog.json) from the repository root.
+
+```bash
+python3 skills/shader-art-coding/scripts/build_showcases.py
+```
+
+Open `build/showcases.html` in a WebGL2 browser. Search by subject, module, or function signature. Pause or scrub the animation, switch versions at the same time, and use **Save GLSL** to export a bundled Shadertoy image pass. For `jfaStep2D`, also save Buffer A and bind it to channel 0 on both passes at 256 × 256 with nearest filtering and RGBA32F storage. The viewer runs offline and compiles only the selected shader.
+
+- **Functions** pair a minimal demonstration with a finished application of the same overload. The baseline was created for this comparison.
+- **Examples** compare existing single-pass templates with their redesigned versions.
+- **Multipass and world scenes** use portable adaptations for side-by-side study. Use the [native studies](gallery/native-showcases/README.md) to explore feedback buffers, simulation and camera controls.
+
+Run `python3 skills/shader-art-coding/scripts/build_showcases.py --check` with `glslangValidator` installed to compile both sides and their annotated variants. Use `python3 skills/shader-art-coding/scripts/glsl_tools.py examples shBasisL1` to locate a function in the editable sources.
+
 ## Explore the shader studies
 
 [![Four live shader studies in motion](gallery/studies-motion.webp)](gallery/studies.html)
