@@ -37,6 +37,8 @@ including existing uniforms and texture bindings, unless a port requires changin
 3. **Review the image.** Save the initial view and inspect the largest visible error. Test shape, contact and
    motion before adding detail. Change its cause, render the same view and challenge the fix with a second
    angle or time. Watch moving edges, reversals and resets. See the [visual review](references/shader-workflow.md#5-refinement-strategy).
+   For [cinematic shots](references/cinematic-shots.md), track a contact or highlight across consecutive
+   frames. Check the camera, pose and light at the same shutter time before adjusting surface detail.
 4. **Measure changes.** For optimization, isolate the costly pass and compare the complete workload at fixed
    size, quality, inputs and camera path. Separate startup from warm runs. Report the renderer, timing source,
    sample count, median and p95 milliseconds. Compare matched crops and motion. Label unmeasured expectations.
@@ -109,6 +111,7 @@ Read only what the task needs:
 | `references/procedural-buildings.md` | parcel IDs, building massing, setbacks/roofs, facade filtering, city repetition and game integration |
 | `references/terrain-production.md` | terrain representations, designed valleys, slope/altitude materials, tracing limits, chunks and LOD |
 | `references/research-studies.md` | optics, null geodesics, streamline engraving, reaction-diffusion, terrain caching and offline playback |
+| `references/cinematic-shots.md` | framing motion, testing contact and optics, shutter sampling, GPU pass reuse and WebGL2 playback |
 | `references/frame-budgets.md` | diagnosing low FPS, GPU timing, foliage culling, half-resolution shafts, cache invalidation, streaming budgets and adaptive resolution |
 | `references/vegetation-habitats.md` | placing tree groves, wet-bank species and understory from shared fields |
 | `references/forest-lod-temporal.md` | dual mesh/octahedral-atlas trees, parallax impostors, 2-band projected-error LOD, and motion-compensated shimmer/disocclusion metrics |

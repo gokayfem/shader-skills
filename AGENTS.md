@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Guidance for coding agents (Claude Code, Codex, Cursor, Copilot, Gemini) working on this repository. To use the
-skill rather than develop it, see the README.
+Use this guide when developing the repository. For installation and usage, see the [README](README.md).
+Keep guidance needed at runtime inside `skills/shader-art-coding/`. Route new references from its
+[entry point](skills/shader-art-coding/SKILL.md) so an installed copy works without the repository.
 
 ## Layout
 
@@ -37,6 +38,15 @@ python3 tests/compare_alpine_cache.py                                  # multi-c
 python3 tests/check_evals.py                                           # validate evals/ without running it (free)
 ```
 
+The harness's `--benchmark` mode measures seven warm draws with full-frame readback. Label these
+numbers as synchronized wall time. Capture GPU timings separately when the host supports them.
+
+The optional sparse fog check discovers a neighboring `glsl-studies` checkout. Its current `volumes/41`
+uses a different density field. To reproduce the original comparison, save the
+[matching reference at f5b4565](https://github.com/gokayfem/glsl-studies/blob/f5b4565f28d4464583fc924aaea17ae5054dfd87/volumes/lib/41_sparse_fog_sun_shaft.glsl)
+outside this checkout and run `python3 tests/test_sparse_volume_transport.py --reference /path/to/41_sparse_fog_sun_shaft.glsl`.
+Report the reference revision with the result.
+
 ## Rules for library code (`glsl/`)
 
 - GLSL ES 3.00, Shadertoy-compatible, original implementations. Credit the technique's source in `@see` and in
@@ -50,6 +60,24 @@ python3 tests/check_evals.py                                           # validat
 - References may show library functions only verbatim. `check` fails on drift, so rename deliberate variants.
 - After changing `glsl/`, regenerate the index and the gallery bundles. After changing templates, re-render the
   gallery PNGs with the harness and look at them.
+
+## Reviewing moving shots and GPU changes
+
+- Start with the target host. Preserve its uniforms, channels, art controls and reset semantics. Keep a
+  single image pass self-contained. For each additional pass, document what it reads, what it writes,
+  the target size and format, the update order and the first valid frame. Keep optional compute work
+  in a compatible host.
+- For visual changes, capture the weakest frame and the frames around it. Check the silhouette, support
+  and contact in depth or ID views. Follow one fixed mark on each moving surface. Check a second camera
+  angle and play the action at normal speed. The [shot guide](skills/shader-art-coding/references/cinematic-shots.md)
+  covers release, reflection, shutter sampling and reuse across passes.
+- For speed changes, keep resolution, exposure, samples, camera and state history fixed. Warm both
+  versions and alternate runs. Use [paired measurements](skills/shader-art-coding/references/frame-budgets.md#compare-two-versions-of-a-shader).
+  Separate GPU time, CPU submission, synchronization and end-to-end time. Include the worst visible
+  difference. Report quality reductions as optional presets.
+- Record the actual renderer string. If a numerical test fails, retain its input, failing channel and
+  tolerance. Reproduce on another backend when possible. Report each result separately and investigate
+  the discrepancy before considering any change to the test.
 
 ## Definition of done
 

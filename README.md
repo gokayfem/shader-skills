@@ -149,6 +149,7 @@ Choose the prompt that matches the problem. Paste its block with your source or 
 | Goal | Example request |
 |---|---|
 | [Create, repair or explain](prompts/shader-task.md) | Build a brass escapement. Show how the pallet releases one tooth at a time. |
+| [Direct a cinematic shot](prompt.md) | Follow a moth lifting off a wet fern. Check wing clearance and leaf recoil, then measure the WebGL2 playback cost. |
 | [Improve visual quality](prompts/visual-review.md) | The lily looks pasted onto the pond. Check stem contact, depth and reflections as the camera moves. |
 | [Optimize performance](prompts/optimize-shader.md) | Reduce the cost of my cloud pass at 1080p. Preserve the silver lining and measure a turn toward the sun. |
 | [Recreate a video](prompts/video-to-shader-prompt.md) | Match the pour, first contact and settling in this clip as a single Shadertoy pass. |
