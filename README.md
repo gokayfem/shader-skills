@@ -1,5 +1,7 @@
 # Shader Skills — GLSL & Shadertoy for AI coding agents
 
+[Explore interactive shader studies](https://gokayfem.github.io/shader-skills/) · [Try Volumetric Clouds](https://gokayfem.github.io/shader-skills/volumetric-clouds.html)
+
 [![Checks](https://github.com/gokayfem/shader-skills/actions/workflows/checks.yml/badge.svg)](https://github.com/gokayfem/shader-skills/actions/workflows/checks.yml)
 [![Release](https://img.shields.io/github/v/release/gokayfem/shader-skills)](https://github.com/gokayfem/shader-skills/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
