@@ -308,3 +308,25 @@ The GLSL library is released under the [MIT license](LICENSE). Its technique sou
 Thanks to **SamG-Coder** for SmartImposter’s forest and ground rendering work and KingdomComeGlueMapper’s material and vegetation studies. **Morten S. Mikkelsen** published the hex-tiling technique behind the stochastic grain study. [Material and vegetation credits](CREDITS.md#material-and-vegetation-studies)
 
 The bundled WebGPU worlds retain their original MIT notices for [Dive by Maksymilian Dendura](worlds/dive/LICENSE) and [Landscape engine by SamG-Coder](worlds/landscape-engine/LICENSE).
+
+## Citation
+
+If you use this repository in your work, please cite it using the BibTeX below or the [citation metadata](CITATION.cff). Please also cite any third-party work you use.
+
+Repository maintained by [Gökay Aydoğan](https://www.researchgate.net/profile/Goekay-Aydogan-2) at [fal.ai](https://fal.ai) ([ORCID](https://orcid.org/0000-0002-2343-9433) · [gokay@fal.ai](mailto:gokay@fal.ai)).
+
+<details>
+<summary>📚 <i>BibTeX</i></summary>
+
+```bibtex
+@misc{aydogan2026shaderskills,
+  author       = {Gökay Aydoğan},
+  title        = {{Shader Skills — GLSL \& Shadertoy for AI coding agents}},
+  year         = {2026},
+  howpublished = {\url{https://github.com/gokayfem/shader-skills}},
+  note         = {GitHub repository, fal.ai},
+  url          = {https://github.com/gokayfem/shader-skills}
+}
+```
+
+</details>
