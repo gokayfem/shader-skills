@@ -13,6 +13,23 @@ studio.onload=()=>{
  el('poster').hidden=true
  new ResizeObserver(()=>studio.style.height=Math.ceil(doc.body.getBoundingClientRect().height)+'px').observe(doc.body)
  el('share').textContent='Share settings'
+ const embed=document.createElement('button')
+ embed.textContent='Copy embed'
+ el('share').after(embed)
+ embed.onclick=()=>{
+  const permalink=window.shareURL()
+  const src=new URL('viewer.html',permalink)
+  src.search=new URL(permalink).search
+  src.searchParams.set('scene',studio.dataset.scene)
+  src.searchParams.set('paused','1')
+  const frame=document.createElement('iframe')
+  frame.src=src.href;frame.title=studio.title;frame.loading='lazy'
+  frame.style.cssText='width:100%;height:620px;border:0;border-radius:12px'
+  const credit=document.createElement('a')
+  credit.href=permalink
+  credit.textContent=document.querySelector('h1').textContent+' · Shader Skills by Gökay Aydoğan'
+  clip(frame.outerHTML+'\n'+credit.outerHTML)
+ }
  window.shareURL=()=>{
   const u=new URL(location.pathname,location.origin),s=win.VIEWER_API.getState()
   for(const [k,v] of Object.entries({...win.VIEWER.parameters,mode:s.mode,quality:s.quality}))
